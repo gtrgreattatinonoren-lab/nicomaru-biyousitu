@@ -177,3 +177,7 @@ a { color: var(--rose-d); }
 @keyframes flipIn { from { transform: rotateY(90deg); opacity: 0; } to { transform: none; opacity: 1; } }
 .cpu-hand img { width: 16px; height: 24px; border-radius: 2px; margin-right: -6px; vertical-align: middle; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
 .cpu-hand img:last-of-type { margin-right: 4px; }
+.tcg .t-art { height: 72px; background-color: color-mix(in srgb, var(--attr) 25%, #fff); background-size: cover; background-position: center 30%; border-bottom: 2px solid var(--attr); }
+.tcg.big .t-art { height: 112px; }
+.tcg .t-state { bottom: 30px; }
+.tcg .t-badge { bottom: auto; top: 32px; left: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }

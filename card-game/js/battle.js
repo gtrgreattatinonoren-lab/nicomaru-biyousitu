@@ -77,6 +77,7 @@
     const cls = ["tcg", k.type, `r-${k.rarity}`, opt.cls || "", inst?.tapped ? "tapped" : "", opt.can ? "can" : ""].join(" ");
     return `<div class="${cls}" ${opt.data || ""} style="--attr:${ATTR_COLOR[k.attr]}">
       <div class="t-head"><span class="t-cost">${k.cost}</span><span class="t-attr">${k.attr}</span><span class="t-rar">${k.rarity}</span></div>
+      <div class="t-art" style="background-image:url('img/cards/${id}.jpg')"></div>
       <div class="t-name">${k.name}</div>
       <div class="t-text">${k.type === "skill" ? "【技】" : ""}${k.text || "—"}</div>
       ${k.type === "unit" ? `<div class="t-power">${power}${inst && power !== k.power ? "↑" : ""}</div>` : ""}
