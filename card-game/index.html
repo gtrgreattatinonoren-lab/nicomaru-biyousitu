@@ -18,6 +18,10 @@
   <header class="topbar"><h1 class="brand">SALON CARDS</h1><span class="muted">美容師のためのカードゲーム</span></header>
   <main class="wrap">
     <p class="center">遊びながら、施術の組み立て・カラー理論・お客様対応が身につく3つのゲーム。</p>
+    <div class="panel center" style="margin-top:0">
+      <b>💎 サロンマネー <span id="sm"></span></b><br>
+      <span class="muted">A・Bで貯めて、Cでカードパック(1,000 SM)を買おう</span>
+    </div>
     <div class="game-list">
       <a class="game-item" href="salon-days.html"><div class="panel">
         <img src="img/days.jpg" alt="" onerror="this.style.visibility='hidden'">
@@ -34,11 +38,13 @@
       <a class="game-item" href="battle.html"><div class="panel">
         <img src="img/battle.jpg" alt="" onerror="this.style.visibility='hidden'">
         <h2>C. 指名争奪バトル</h2>
-        <p><span class="badge">2〜4人</span><span class="badge">CPU対戦OK</span><span class="badge">約10分</span></p>
-        <p class="muted">1台の端末を回して遊ぶ対戦ゲーム。お客様の要望に合うカードを出して指名を奪い合う!</p>
+        <p><span class="badge">CPU対戦</span><span class="badge">カードバトル</span><span class="badge">全30種</span></p>
+        <p class="muted">スタイリストを場に出してアタック&ブロック!サロンマネーでカードパックを買って、自分だけのデッキを強くしよう。</p>
       </div></a>
     </div>
     <p class="muted center" style="margin-top:20px">進み具合はこの端末のブラウザに保存されます。</p>
   </main>
+  <script src="js/common.js"></script>
+  <script>document.getElementById("sm").textContent = SC.money.fmt(SC.money.get());</script>
 </body>
 </html>

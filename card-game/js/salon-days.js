@@ -1,7 +1,7 @@
 // ゲームA「サロンワーク・デイズ」
 // 1日4人のお客様を、手札の技術カードで施術して満足度と売上を稼ぐ。5日間の合計で勝負。
 (() => {
-  const { shuffle, pick, rand, $, esc, store, toast, modal, stars, yen } = SC;
+  const { shuffle, pick, rand, $, esc, store, toast, modal, stars, yen, money } = SC;
 
   const DAYS = 5;
   const CUSTOMERS_PER_DAY = 4;
@@ -247,10 +247,13 @@
     const isBest = total > best;
     if (isBest) store.set(BEST_KEY, total);
     store.set(SAVE_KEY, null);
+    const earned = Math.round(total / 100); // 総合ポイントの1%をサロンマネーに
+    const bal = money.add(earned);
     const rank = avg >= 4.5 ? "カリスマ美容師" : avg >= 3.8 ? "人気スタイリスト" : avg >= 3 ? "スタイリスト" : avg >= 2.2 ? "ジュニアスタイリスト" : "アシスタント";
     modal("5日間の営業終了!", `<p>売上合計 <b>${yen(S.sales)}</b><br>平均評価 <span class="stars">${stars(Math.round(avg))}</span>(${avg.toFixed(2)})<br>
       総合ポイント <b>${total.toLocaleString()}</b>${isBest ? " 🎉自己ベスト!" : `(ベスト ${best.toLocaleString()})`}</p>
-      <p>あなたの称号:<b>${rank}</b></p><p class="muted">総合ポイント=売上合計+星の合計×1,000</p>`,
+      <p>あなたの称号:<b>${rank}</b></p><p class="muted">総合ポイント=売上合計+星の合計×1,000</p>
+      <p>💎 サロンマネー <b>+${money.fmt(earned)}</b>(所持 ${money.fmt(bal)})<br><small class="muted">「指名争奪バトル」でカードパックが買えます</small></p>`,
       [{ label: "もう一度", onClick: () => { newGame(); } }, { label: "タイトルへ", cls: "ghost", onClick: showTitle }]);
   }
 
@@ -318,7 +321,7 @@
       <div class="panel center">
         <h2 style="font-size:1.4rem">サロンワーク・デイズ</h2>
         <p>技術カードを組み合わせて、来店するお客様を笑顔に。<br>5日間の営業で売上と評価を伸ばそう!</p>
-        <p class="muted">自己ベスト:${best.toLocaleString()} pt</p>
+        <p class="muted">自己ベスト:${best.toLocaleString()} pt/💎 ${money.fmt(money.get())}<br>営業を終えると総合ポイントの1%がサロンマネーになります</p>
         <div class="btn-row" style="justify-content:center">
           <button class="btn" id="startBtn">はじめから</button>
           ${saved ? '<button class="btn sub" id="contBtn">つづきから</button>' : ""}

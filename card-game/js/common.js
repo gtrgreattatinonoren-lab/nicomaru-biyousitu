@@ -66,5 +66,17 @@ const SC = (() => {
   const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
   const yen = (n) => "¥" + n.toLocaleString("ja-JP");
 
-  return { shuffle, pick, rand, $, esc, store, toast, modal, closeModal, stars, yen };
+  // サロンマネー(SM):A・Bで貯めて、Cでカードパックを買う共通のお金
+  const WELCOME_SM = 1000; // はじめて遊ぶ人へのプレゼント(パック1つ分)
+  const money = {
+    get() {
+      if (!store.get("money:init", false)) { store.set("money:init", true); store.set("money", WELCOME_SM); }
+      return store.get("money", 0);
+    },
+    add(n) { const v = Math.max(0, money.get() + n); store.set("money", v); return v; },
+    spend(n) { if (money.get() < n) return false; money.add(-n); return true; },
+    fmt: (n) => `${n.toLocaleString("ja-JP")} SM`,
+  };
+
+  return { shuffle, pick, rand, $, esc, store, toast, modal, closeModal, stars, yen, money };
 })();

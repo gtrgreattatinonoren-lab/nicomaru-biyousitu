@@ -1,6 +1,6 @@
 // ゲームB「カラーレシピ・パズル」画面と操作
 (() => {
-  const { $, esc, store, modal, toast } = SC;
+  const { $, esc, store, modal, toast, money } = SC;
   const M = ColorModel;
   const PROGRESS_KEY = "color:stars";
 
@@ -116,12 +116,17 @@
     if (recipe.length <= st.par) n++;
     if (cur.dmg <= st.dmgGood) n++;
     const p = progress();
+    const newStars = Math.max(0, n - (p[stageIdx] || 0));
     p[stageIdx] = Math.max(p[stageIdx] || 0, n);
     store.set(PROGRESS_KEY, p);
+    // サロンマネー:初めて取った★1つにつき200、クリアごとに30
+    const earned = newStars * 200 + 30;
+    const bal = money.add(earned);
     const starTxt = "★".repeat(n) + "☆".repeat(3 - n);
     const last = stageIdx >= COLOR_STAGES.length - 1;
     modal("イメージ通り!", `<p class="stars" style="font-size:1.8rem">${starTxt}</p>
       <p class="muted">★1:クリア / ★2:${st.par}枚以内 / ★3:ダメージ${st.dmgGood}以下</p>
+      <p>💎 サロンマネー <b>+${money.fmt(earned)}</b>(所持 ${money.fmt(bal)})</p>
       <p><b>ポイント</b><br>${esc(st.lesson)}</p>`,
       [last ? { label: "ステージ選択へ", onClick: showSelect } : { label: "次のステージ", onClick: () => go(stageIdx + 1) },
        { label: "もう一度", cls: "ghost", onClick: () => go(stageIdx) }]);
@@ -137,7 +142,7 @@
       <div class="panel center">
         <h2 style="font-size:1.4rem">カラーレシピ・パズル</h2>
         <p>薬剤カードを組み合わせて、お客様の理想の髪色をつくろう!<br>補色(反対色)のしくみが楽しく身につきます。</p>
-        <p class="muted">集めた★ ${total}/${COLOR_STAGES.length * 3}</p>
+        <p class="muted">集めた★ ${total}/${COLOR_STAGES.length * 3}/💎 ${money.fmt(money.get())}<br>はじめて取った★1つにつき200SM、クリアするたびに30SM</p>
       </div>
       <div class="cards">${COLOR_STAGES.map((st, i) => `<div class="card" data-s="${i}">
         <div class="c-cost">${i + 1}</div><div class="c-name">${esc(st.title)}</div>
