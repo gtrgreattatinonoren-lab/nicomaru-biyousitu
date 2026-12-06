@@ -1,0 +1,129 @@
+/* SALON CARDS 共通デザイン */
+:root {
+  --bg: #fbf7f2;
+  --panel: #ffffff;
+  --ink: #3d3a4b;
+  --sub: #7b7689;
+  --rose: #d9877b;
+  --rose-d: #b9665a;
+  --mint: #7fbfb0;
+  --mint-d: #5a9d8e;
+  --sun: #f2c66d;
+  --line: #ece4da;
+  --danger: #d65c5c;
+  --radius: 14px;
+  --shadow: 0 4px 14px rgba(61, 58, 75, .10);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.6;
+  -webkit-tap-highlight-color: transparent;
+}
+a { color: var(--rose-d); }
+.wrap { max-width: 960px; margin: 0 auto; padding: 12px 14px 60px; }
+
+/* ヘッダー */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 10;
+}
+.topbar h1 { font-size: 1.05rem; margin: 0; }
+.topbar a.back { text-decoration: none; font-size: .9rem; }
+.brand { letter-spacing: .12em; font-weight: 700; color: var(--rose-d); }
+
+/* パネル */
+.panel {
+  background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 14px; margin: 12px 0;
+}
+.panel h2 { font-size: 1.05rem; margin: 0 0 8px; }
+.muted { color: var(--sub); font-size: .88rem; }
+.hero-img { width: 100%; border-radius: var(--radius); display: block; aspect-ratio: 16/9; object-fit: cover; background: #f1e7dc; }
+
+/* ボタン */
+.btn {
+  display: inline-block; border: none; border-radius: 999px; cursor: pointer;
+  padding: 10px 20px; font-size: 1rem; font-weight: 700; font-family: inherit;
+  background: var(--rose); color: #fff; box-shadow: 0 2px 0 var(--rose-d);
+  transition: transform .08s;
+}
+.btn:active { transform: translateY(2px); box-shadow: none; }
+.btn.sub { background: var(--mint); box-shadow: 0 2px 0 var(--mint-d); }
+.btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* ステータス */
+.stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.stat {
+  background: #f6efe7; border-radius: 999px; padding: 3px 12px; font-size: .88rem;
+}
+.stat b { font-size: 1rem; }
+
+/* カード */
+.cards { display: flex; flex-wrap: wrap; gap: 10px; }
+.card {
+  width: 140px; min-height: 186px; background: #fff; border-radius: 12px;
+  border: 2px solid var(--line); padding: 8px; position: relative; cursor: pointer;
+  display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow);
+  transition: transform .12s, border-color .12s; user-select: none;
+}
+.card:hover { transform: translateY(-3px); }
+.card.selected { border-color: var(--rose); transform: translateY(-6px); }
+.card.disabled { opacity: .4; cursor: not-allowed; transform: none; }
+.card .c-name { font-weight: 700; font-size: .95rem; line-height: 1.3; }
+.card .c-desc { font-size: .78rem; color: var(--sub); flex: 1; }
+.card .c-foot { display: flex; justify-content: space-between; font-size: .8rem; }
+.card .c-cost {
+  position: absolute; top: -8px; right: -8px; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--ink); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .9rem;
+}
+.card.big { width: 100%; min-height: auto; cursor: default; }
+.card.big:hover { transform: none; }
+.tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.tag { font-size: .7rem; padding: 1px 7px; border-radius: 999px; background: #eee; }
+.tag.カット { background: #fde2dc; } .tag.カラー { background: #f9e7b8; }
+.tag.パーマ { background: #e4dcf5; } .tag.ケア { background: #d6efe9; }
+.tag.接客 { background: #dfeaf8; } .tag.スタイリング { background: #f6dcec; }
+.tag.万能 { background: #ffe9a8; }
+
+/* お客様カード */
+.customer { border-left: 6px solid var(--rose); }
+
+/* ログ */
+.log { font-size: .85rem; max-height: 160px; overflow-y: auto; background: #faf6f1; border-radius: 10px; padding: 8px 10px; }
+.log p { margin: 2px 0; }
+
+/* モーダル */
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(40, 36, 50, .5); z-index: 100;
+  display: none; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-bg.show { display: flex; }
+.modal {
+  background: #fff; border-radius: 18px; padding: 18px; max-width: 520px; width: 100%;
+  max-height: 88vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,.25);
+}
+.modal h2 { margin-top: 0; font-size: 1.15rem; }
+
+/* トースト */
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+  background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: .9rem;
+  opacity: 0; transition: .25s; z-index: 200; pointer-events: none; max-width: 90vw; text-align: center;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.stars { color: #e8a93b; letter-spacing: 2px; }
+.center { text-align: center; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 600px) {
+  .card { width: calc(50% - 5px); min-height: 0; }
+  .card .c-desc { flex: none; }
+  .grid2 { grid-template-columns: 1fr; }
+}
