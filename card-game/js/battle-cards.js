@@ -1,62 +1,99 @@
 // ゲームC「指名争奪バトル」のカード一覧
-// type: unit=スタイリスト(場に出して戦う) / skill=技(使いきり)
-// attr: 属性(カット・カラー・パーマ・ケア・接客)  cost: 必要なやる気  power: 技術力
-// rarity: N(ノーマル) / R(レア) / SR(スーパーレア)
-// 能力
-//   rush: 速攻(出したターンにアタックできる)
-//   guard: ブロックするとき技術力+2
-//   double: ブロックされなかったら評判を2減らす
-//   unblockable: ブロックされない
-//   onPlay: 出したとき/使ったときの効果
-//     draw:n カードを引く / heal:n 自分の評判+n / destroy:n 相手の技術力n以下のスタイリストを1体退場
-//     buff:n 自分のスタイリスト1体の技術力+n / tap:true 相手のスタイリスト1体を休憩させる / energy:n やる気+n
+//
+// ■ 6つの属性(色)と、それぞれの固有スキル
+//   赤・カット       【スピードカット+n】アタックしたとき、そのバトルの間 技術力+n
+//   黄・カラー       【ツヤ出しn】     場に出したとき、自分のライフ+n
+//   紫・パーマ       【ウェーブn】     場に出したとき、相手のユニット1体のコアn個を相手の休憩室へ
+//   緑・ケア         【ヘッドスパn】   場に出したとき、自分のリザーブにコア+n
+//   白・接客         【おもてなし+n】  ブロックしたとき、そのバトルの間 技術力+n
+//   青・スタイリング 【仕上げn】       アタックしたとき、カードをn枚引く
+//
+// ■ カードの種類
+//   unit  ユニット(スタイリスト)…場に出して戦う。上にのせたコアの数でレベルが上がる
+//   tech  技 ……自分のメインで使う使いきりカード
+//   trap  トラップ…相手のアタック中に使う使いきりカード(髪へのダメージを防ぐなど)
+//   item  アイテム…場に置いておくと効果がずっと続く
+//
+// ■ 項目
+//   cost: 必要なサロンコア / reduce: 軽減の上限(同じ色のカードが自分の場に1枚あるごとにコスト-1)
+//   levels: [[必要コア数, 技術力], ...] / kw: 固有スキルの強さ / dmg: 与える髪へのダメージ(省略時1)
+//   extra: 固有スキル以外の効果
+//     onPlay / onAttack: { destroy:n 相手の技術力n以下を退場, draw:n, tap:true 相手1体を休憩, wave:n }
+//     unblockable: ブロックされない
+//   tech/trap/item の効果は effect に書く
+const COLORS = {
+  "カット":       { name: "赤", color: "#e0665b", kw: "スピードカット" },
+  "カラー":       { name: "黄", color: "#e1ad2d", kw: "ツヤ出し" },
+  "パーマ":       { name: "紫", color: "#9a7bd3", kw: "ウェーブ" },
+  "ケア":         { name: "緑", color: "#4dab8b", kw: "ヘッドスパ" },
+  "接客":         { name: "白", color: "#b8bec6", kw: "おもてなし" },
+  "スタイリング": { name: "青", color: "#4f8fdc", kw: "仕上げ" },
+};
+
 const BATTLE_CARDS = {
-  // ===== N =====
-  apprentice: { name: "見習いアシスタント", type: "unit", attr: "カット", cost: 1, power: 2, rarity: "N", text: "" },
-  shampooer:  { name: "シャンプー担当", type: "unit", attr: "接客", cost: 1, power: 1, rarity: "N", onPlay: { draw: 1 }, text: "出したとき:カードを1枚引く" },
-  colorAsst:  { name: "カラーアシスタント", type: "unit", attr: "カラー", cost: 2, power: 3, rarity: "N", text: "" },
-  blower:     { name: "ブロー担当", type: "unit", attr: "カット", cost: 2, power: 2, rarity: "N", rush: true, text: "速攻" },
-  carelist:   { name: "ケアリスト", type: "unit", attr: "ケア", cost: 2, power: 2, rarity: "N", onPlay: { heal: 1 }, text: "出したとき:評判+1" },
-  reception:  { name: "受付スタッフ", type: "unit", attr: "接客", cost: 2, power: 1, rarity: "N", guard: true, text: "ガード(ブロック時 技術力+2)" },
-  permJr:     { name: "パーマ見習い", type: "unit", attr: "パーマ", cost: 3, power: 4, rarity: "N", text: "" },
-  junior:     { name: "ジュニアスタイリスト", type: "unit", attr: "カット", cost: 3, power: 3, rarity: "N", rush: true, text: "速攻" },
-  spaJr:      { name: "ヘッドスパ担当", type: "unit", attr: "ケア", cost: 3, power: 3, rarity: "N", onPlay: { heal: 2 }, text: "出したとき:評判+2" },
-  kitsuke:    { name: "着付けスタッフ", type: "unit", attr: "接客", cost: 3, power: 3, rarity: "N", guard: true, text: "ガード(ブロック時 技術力+2)" },
-  hilight:    { name: "ハイライト職人", type: "unit", attr: "カラー", cost: 4, power: 5, rarity: "N", text: "" },
-  jitan:      { name: "時短テクニック", type: "skill", attr: "接客", cost: 2, rarity: "N", onPlay: { draw: 2 }, text: "カードを2枚引く" },
-  claim:      { name: "クレーム対応", type: "skill", attr: "接客", cost: 2, rarity: "N", onPlay: { destroy: 3 }, text: "相手の技術力3以下のスタイリスト1体を退場" },
-  kuchikomi:  { name: "口コミ高評価", type: "skill", attr: "ケア", cost: 1, rarity: "N", onPlay: { heal: 2 }, text: "評判+2" },
-  koushu:     { name: "特別講習", type: "skill", attr: "カット", cost: 1, rarity: "N", onPlay: { buff: 2 }, text: "自分のスタイリスト1体の技術力+2(ずっと)" },
-  // ===== R =====
-  stylist:    { name: "人気スタイリスト", type: "unit", attr: "カット", cost: 4, power: 5, rarity: "R", rush: true, text: "速攻" },
-  colorist:   { name: "カラーリスト", type: "unit", attr: "カラー", cost: 4, power: 4, rarity: "R", onPlay: { destroy: 2 }, text: "出したとき:相手の技術力2以下を1体退場" },
-  permist:    { name: "パーマリスト", type: "unit", attr: "パーマ", cost: 4, power: 4, rarity: "R", double: true, text: "ブロックされなければ評判-2" },
-  kaizen:     { name: "髪質改善マイスター", type: "unit", attr: "ケア", cost: 5, power: 5, rarity: "R", onPlay: { heal: 2 }, guard: true, text: "出したとき:評判+2/ガード" },
-  manager:    { name: "店長", type: "unit", attr: "接客", cost: 5, power: 5, rarity: "R", onPlay: { draw: 2 }, text: "出したとき:カードを2枚引く" },
-  straightner:{ name: "縮毛矯正のプロ", type: "unit", attr: "パーマ", cost: 5, power: 7, rarity: "R", text: "" },
-  campaign:   { name: "店販キャンペーン", type: "skill", attr: "接客", cost: 0, rarity: "R", onPlay: { energy: 2 }, text: "このターン やる気+2" },
-  break:      { name: "スタッフ休憩", type: "skill", attr: "ケア", cost: 1, rarity: "R", onPlay: { tap: true }, text: "相手のスタイリスト1体を休憩させる" },
-  renewal:    { name: "大型リニューアル", type: "skill", attr: "カラー", cost: 4, rarity: "R", onPlay: { destroy: 6 }, text: "相手の技術力6以下のスタイリスト1体を退場" },
-  // ===== SR =====
-  charisma:   { name: "カリスマスタイリスト", type: "unit", attr: "カット", cost: 6, power: 8, rarity: "SR", rush: true, double: true, text: "速攻/ブロックされなければ評判-2" },
-  legendColor:{ name: "伝説のカラリスト", type: "unit", attr: "カラー", cost: 6, power: 7, rarity: "SR", onPlay: { destroy: 5 }, text: "出したとき:相手の技術力5以下を1体退場" },
-  director:   { name: "トップディレクター", type: "unit", attr: "接客", cost: 7, power: 6, rarity: "SR", unblockable: true, onPlay: { draw: 1 }, text: "ブロックされない/出したとき:1枚引く" },
-  hairMake:   { name: "ヘアメイクアーティスト", type: "unit", attr: "パーマ", cost: 5, power: 6, rarity: "SR", rush: true, text: "速攻" },
-  spaMaster:  { name: "癒しのスパマスター", type: "unit", attr: "ケア", cost: 6, power: 6, rarity: "SR", guard: true, onPlay: { heal: 3 }, text: "出したとき:評判+3/ガード" },
-  award:      { name: "コンテスト優勝", type: "skill", attr: "カット", cost: 3, rarity: "SR", onPlay: { buff: 4, draw: 1 }, text: "1体の技術力+4(ずっと)/1枚引く" },
+  // ===== 赤・カット(攻め) =====
+  apprentice: { name: "見習いアシスタント", type: "unit", attr: "カット", cost: 1, reduce: 1, levels: [[1, 2], [3, 4]], kw: 1, rarity: "N" },
+  blower:     { name: "ブロー担当", type: "unit", attr: "カット", cost: 2, reduce: 1, levels: [[1, 3], [3, 5]], kw: 2, rarity: "N" },
+  junior:     { name: "ジュニアスタイリスト", type: "unit", attr: "カット", cost: 3, reduce: 2, levels: [[1, 4], [3, 6]], kw: 2, rarity: "N" },
+  stylist:    { name: "人気スタイリスト", type: "unit", attr: "カット", cost: 4, reduce: 2, levels: [[1, 5], [3, 7], [5, 9]], kw: 2, rarity: "R", extra: { onAttack: { destroy: 3 } }, text: "アタック時:相手の技術力3以下を1体退場" },
+  charisma:   { name: "カリスマスタイリスト", type: "unit", attr: "カット", cost: 6, reduce: 3, levels: [[1, 7], [3, 9], [5, 12]], kw: 3, dmg: 2, rarity: "SR", text: "髪へのダメージ2" },
+  koushu:     { name: "特別講習", type: "tech", attr: "カット", cost: 1, reduce: 1, rarity: "N", effect: { buff: 3 }, text: "自分のユニット1体 このターン技術力+3" },
+  renewal:    { name: "大型リニューアル", type: "tech", attr: "カット", cost: 4, reduce: 2, rarity: "R", effect: { destroy: 6 }, text: "相手の技術力6以下のユニット1体を退場" },
+  counterCut: { name: "カウンターカット", type: "trap", attr: "カット", cost: 3, reduce: 1, rarity: "R", effect: { destroyAttacker: 5 }, text: "アタック中の技術力5以下のユニットを退場" },
+
+  // ===== 黄・カラー(ライフ回復・守り) =====
+  colorAsst:  { name: "カラーアシスタント", type: "unit", attr: "カラー", cost: 2, reduce: 1, levels: [[1, 3], [3, 4]], kw: 1, rarity: "N" },
+  hilight:    { name: "ハイライト職人", type: "unit", attr: "カラー", cost: 3, reduce: 1, levels: [[1, 4], [3, 6]], kw: 1, rarity: "N" },
+  colorist:   { name: "カラーリスト", type: "unit", attr: "カラー", cost: 4, reduce: 2, levels: [[1, 5], [3, 7]], kw: 1, rarity: "R", extra: { onPlay: { destroy: 3 } }, text: "出したとき:相手の技術力3以下を1体退場" },
+  legendColor:{ name: "伝説のカラリスト", type: "unit", attr: "カラー", cost: 6, reduce: 3, levels: [[1, 7], [3, 9], [5, 11]], kw: 2, rarity: "SR", extra: { onAttack: { destroy: 5 } }, text: "アタック時:相手の技術力5以下を1体退場" },
+  kuchikomi:  { name: "口コミ高評価", type: "tech", attr: "カラー", cost: 2, reduce: 1, rarity: "N", effect: { life: 1, draw: 1 }, text: "ライフ+1/カードを1枚引く" },
+  barrier:    { name: "撥水バリア", type: "trap", attr: "カラー", cost: 2, reduce: 1, rarity: "N", effect: { negate: true }, text: "このアタックによる髪へのダメージを0にする" },
+  mist:       { name: "ヒートプロテクトミスト", type: "item", attr: "カラー", cost: 3, reduce: 2, rarity: "R", effect: { shield: 1 }, text: "髪へのダメージを受けるとき、1ターンに1回 ダメージ-1" },
+
+  // ===== 紫・パーマ(コアを減らす) =====
+  rodder:     { name: "ロッド巻き担当", type: "unit", attr: "パーマ", cost: 1, reduce: 1, levels: [[1, 2], [3, 3]], kw: 1, rarity: "N" },
+  permJr:     { name: "パーマ見習い", type: "unit", attr: "パーマ", cost: 3, reduce: 1, levels: [[1, 4], [3, 6]], kw: 1, rarity: "N" },
+  permist:    { name: "パーマリスト", type: "unit", attr: "パーマ", cost: 4, reduce: 2, levels: [[1, 5], [3, 7]], kw: 2, rarity: "R" },
+  straightner:{ name: "縮毛矯正のプロ", type: "unit", attr: "パーマ", cost: 5, reduce: 2, levels: [[1, 6], [4, 9]], kw: 2, rarity: "R" },
+  hairMake:   { name: "ヘアメイクアーティスト", type: "unit", attr: "パーマ", cost: 5, reduce: 3, levels: [[1, 6], [3, 8], [5, 10]], kw: 2, rarity: "SR", extra: { onAttack: { wave: 2 } }, text: "アタック時にもウェーブ2" },
+  static:     { name: "静電気ショック", type: "trap", attr: "パーマ", cost: 2, reduce: 1, rarity: "N", effect: { drainAttacker: 2 }, text: "アタック中のユニットのコア2個を休憩室へ" },
+
+  // ===== 緑・ケア(コアを増やす) =====
+  carelist:   { name: "ケアリスト", type: "unit", attr: "ケア", cost: 1, reduce: 1, levels: [[1, 2], [3, 4]], kw: 1, rarity: "N" },
+  spaJr:      { name: "ヘッドスパ担当", type: "unit", attr: "ケア", cost: 3, reduce: 1, levels: [[1, 3], [4, 6]], kw: 1, rarity: "N" },
+  kaizen:     { name: "髪質改善マイスター", type: "unit", attr: "ケア", cost: 5, reduce: 2, levels: [[1, 5], [3, 7]], kw: 2, rarity: "R" },
+  spaMaster:  { name: "癒しのスパマスター", type: "unit", attr: "ケア", cost: 6, reduce: 3, levels: [[1, 6], [3, 8], [5, 10]], kw: 2, rarity: "SR", extra: { onAttack: { tap: true } }, text: "アタック時:相手のユニット1体を休憩させる" },
+  break:      { name: "スタッフ休憩", type: "tech", attr: "ケア", cost: 1, reduce: 1, rarity: "N", effect: { tap: true }, text: "相手のユニット1体を休憩させる" },
+  aroma:      { name: "アロマディフューザー", type: "item", attr: "ケア", cost: 3, reduce: 1, rarity: "R", effect: { coreUp: 1 }, text: "自分のターンのはじめに、さらにコア+1" },
+
+  // ===== 白・接客(ブロック・追い返す) =====
+  shampooer:  { name: "シャンプー担当", type: "unit", attr: "接客", cost: 1, reduce: 1, levels: [[1, 1], [3, 3]], kw: 2, rarity: "N" },
+  reception:  { name: "受付スタッフ", type: "unit", attr: "接客", cost: 2, reduce: 1, levels: [[1, 2], [3, 4]], kw: 3, rarity: "N" },
+  kitsuke:    { name: "着付けスタッフ", type: "unit", attr: "接客", cost: 3, reduce: 1, levels: [[1, 3], [3, 5]], kw: 2, rarity: "N" },
+  manager:    { name: "店長", type: "unit", attr: "接客", cost: 5, reduce: 2, levels: [[1, 5], [3, 7]], kw: 2, rarity: "R", extra: { onPlay: { draw: 2 } }, text: "出したとき:カードを2枚引く" },
+  director:   { name: "トップディレクター", type: "unit", attr: "接客", cost: 7, reduce: 3, levels: [[1, 6], [3, 8], [5, 10]], kw: 2, rarity: "SR", extra: { unblockable: true }, text: "ブロックされない" },
+  claim:      { name: "クレーム対応", type: "trap", attr: "接客", cost: 3, reduce: 1, rarity: "R", effect: { bounceAttacker: true }, text: "アタック中のユニットを手札に戻す" },
+  cape:       { name: "シルクのケープ", type: "item", attr: "接客", cost: 2, reduce: 1, rarity: "N", effect: { guardUp: 1 }, text: "自分のユニットがブロックするとき 技術力+1" },
+
+  // ===== 青・スタイリング(カードを引く) =====
+  setter:     { name: "スタイリング担当", type: "unit", attr: "スタイリング", cost: 2, reduce: 1, levels: [[1, 2], [3, 4]], kw: 1, rarity: "N" },
+  waxer:      { name: "ワックス名人", type: "unit", attr: "スタイリング", cost: 3, reduce: 1, levels: [[1, 4], [3, 5]], kw: 1, rarity: "N" },
+  updo:       { name: "アップスタイルのプロ", type: "unit", attr: "スタイリング", cost: 4, reduce: 2, levels: [[1, 5], [3, 7]], kw: 1, rarity: "R", extra: { onPlay: { draw: 1 } }, text: "出したとき:カードを1枚引く" },
+  bridal:     { name: "ブライダルスタイリスト", type: "unit", attr: "スタイリング", cost: 6, reduce: 3, levels: [[1, 7], [3, 9], [5, 11]], kw: 2, rarity: "SR" },
+  jitan:      { name: "時短テクニック", type: "tech", attr: "スタイリング", cost: 2, reduce: 1, rarity: "N", effect: { draw: 2 }, text: "カードを2枚引く" },
+  campaign:   { name: "店販キャンペーン", type: "tech", attr: "スタイリング", cost: 0, reduce: 0, rarity: "R", effect: { cores: 2 }, text: "リザーブにコア+2" },
+  award:      { name: "コンテスト優勝", type: "tech", attr: "スタイリング", cost: 3, reduce: 2, rarity: "SR", effect: { buff: 4, draw: 1 }, text: "自分のユニット1体 このターン技術力+4/1枚引く" },
 };
 
-// 最初にもらえるカード(合計28枚)
-const STARTER_COLLECTION = {
-  apprentice: 3, shampooer: 3, colorAsst: 3, blower: 2, carelist: 2, reception: 2,
-  permJr: 2, junior: 2, spaJr: 1, kitsuke: 1, hilight: 1, jitan: 2, claim: 2, kuchikomi: 1, koushu: 1,
-};
+// 最初にもらえるカード:ノーマル全種を2枚ずつ
+const STARTER_COLLECTION = {};
+Object.entries(BATTLE_CARDS).forEach(([id, k]) => { if (k.rarity === "N") STARTER_COLLECTION[id] = 2; });
 
-// 対戦相手(デッキは自動で組む)
+// 対戦相手(2色のデッキを自動で組む)
 const RIVALS = [
   { name: "となりの店の新人", rarity: ["N"], reward: 200, desc: "ノーマルカードだけのデッキ" },
   { name: "人気店のエース", rarity: ["N", "R"], reward: 350, desc: "レアカードも使ってくる" },
   { name: "カリスマ集団", rarity: ["N", "R", "SR"], reward: 600, desc: "スーパーレアも入った本気デッキ" },
 ];
 
-if (typeof module !== "undefined") module.exports = { BATTLE_CARDS, STARTER_COLLECTION, RIVALS };
+if (typeof module !== "undefined") module.exports = { COLORS, BATTLE_CARDS, STARTER_COLLECTION, RIVALS };
