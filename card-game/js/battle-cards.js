@@ -46,7 +46,7 @@ const BATTLE_CARDS = {
   award:      { name: "コンテスト優勝", type: "skill", attr: "カット", cost: 3, rarity: "SR", onPlay: { buff: 4, draw: 1 }, text: "1体の技術力+4(ずっと)/1枚引く" },
 };
 
-// 最初にもらえるカード(合計27枚)
+// 最初にもらえるカード(合計28枚)
 const STARTER_COLLECTION = {
   apprentice: 3, shampooer: 3, colorAsst: 3, blower: 2, carelist: 2, reception: 2,
   permJr: 2, junior: 2, spaJr: 1, kitsuke: 1, hilight: 1, jitan: 2, claim: 2, kuchikomi: 1, koushu: 1,
