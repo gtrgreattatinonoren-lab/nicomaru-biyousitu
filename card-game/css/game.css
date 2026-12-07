@@ -128,7 +128,7 @@ a { color: var(--rose-d); }
   .grid2 { grid-template-columns: 1fr; }
 }
 
-/* ===== 指名争奪バトル(カードバトル) ===== */
+/* ===== SALON SPIRITS(カードバトル) ===== */
 .tcg {
   width: 112px; min-height: 150px; border-radius: 10px; background: #fff; position: relative;
   border: 2px solid var(--attr); box-shadow: var(--shadow); padding: 0 0 6px; overflow: hidden;

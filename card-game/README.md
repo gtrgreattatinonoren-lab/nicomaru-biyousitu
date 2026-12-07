@@ -7,7 +7,7 @@ HTML/CSS/JavaScriptだけで動く、ブラウザ用のカードゲーム集で�
 |---|---|---|
 | A. サロンワーク・デイズ | `salon-days.html` / `js/salon-days.js` | 1人用。技術カードでお客様の要望に応え、5日間の売上と評価を伸ばすデッキ構築ゲーム |
 | B. カラーレシピ・パズル | `color-recipe.html` / `js/color-model.js` / `js/color-stages.js` / `js/color-recipe.js` | 1人用。薬剤カードの組み合わせで理想の髪色をつくるパズル(全8ステージ) |
-| C. 指名争奪バトル | `battle.html` / `js/battle-cards.js` / `js/battle.js` | CPU対戦のカードバトル。サロンコアを払ってユニットを出し、アタックで相手の髪にダメージを与え、ライフを0にしたら勝ち。カードパックでデッキを強化 |
+| C. SALON SPIRITS | `battle.html` / `js/battle-cards.js` / `js/battle.js` | CPU対戦のカードバトル。サロンコアを払ってユニットを出し、アタックで相手の髪にダメージを与え、ライフを0にしたら勝ち。カードパックでデッキを強化 |
 
 ## サロンマネー(SM)のしくみ
 
@@ -24,9 +24,9 @@ HTML/CSS/JavaScriptだけで動く、ブラウザ用のカードゲーム集で�
 - `index.html`:ゲーム一覧(入口)
 - `css/game.css`、`js/common.js`:3つのゲームで共通のデザインと便利機能
 - `img/*.jpg`:タイトル画像・カードパック・カード裏面(Canvaで生成し、JPGで書き出したもの)
-- `img/cards/<カードID>.jpg`:指名争奪バトルの全41種のカードイラスト(一部未作成のカードは色つきの背景で表示)(Canvaで生成。ファイル名は `js/battle-cards.js` のカードIDと同じ)
+- `img/cards/<カードID>.jpg`:SALON SPIRITSの全41種のカードイラスト(一部未作成のカードは色つきの背景で表示)(Canvaで生成。ファイル名は `js/battle-cards.js` のカードIDと同じ)
 
-## C. 指名争奪バトルのルール(要点)
+## C. SALON SPIRITSのルール(要点)
 
 - ライフ5(最大7)。0になったら負け。ブロックされなかったアタックは「髪へのダメージ」になり、ライフが減る
 - 減ったライフのコアは、ダメージを受けた側のリザーブに入る

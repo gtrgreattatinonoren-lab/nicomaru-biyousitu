@@ -253,7 +253,7 @@
     modal("5日間の営業終了!", `<p>売上合計 <b>${yen(S.sales)}</b><br>平均評価 <span class="stars">${stars(Math.round(avg))}</span>(${avg.toFixed(2)})<br>
       総合ポイント <b>${total.toLocaleString()}</b>${isBest ? " 🎉自己ベスト!" : `(ベスト ${best.toLocaleString()})`}</p>
       <p>あなたの称号:<b>${rank}</b></p><p class="muted">総合ポイント=売上合計+星の合計×1,000</p>
-      <p>💎 サロンマネー <b>+${money.fmt(earned)}</b>(所持 ${money.fmt(bal)})<br><small class="muted">「指名争奪バトル」でカードパックが買えます</small></p>`,
+      <p>💎 サロンマネー <b>+${money.fmt(earned)}</b>(所持 ${money.fmt(bal)})<br><small class="muted">「SALON SPIRITS」でカードパックが買えます</small></p>`,
       [{ label: "もう一度", onClick: () => { newGame(); } }, { label: "タイトルへ", cls: "ghost", onClick: showTitle }]);
   }
 

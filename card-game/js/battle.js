@@ -1,4 +1,4 @@
-// ゲームC「指名争奪バトル」(サロンコアを使うカードバトル)
+// ゲームC「SALON SPIRITS」(サロンコアを使うカードバトル)
 //
 // ■ 勝ち方:相手のライフを0にする(相手が山札を引けなくなっても勝ち)
 // ■ ターンの流れ
@@ -156,7 +156,7 @@
     $("#app").innerHTML = `
       <img class="hero-img" src="img/battle.jpg" alt="" onerror="this.style.display='none'">
       <div class="panel center">
-        <h2 style="font-size:1.4rem">指名争奪バトル</h2>
+        <h2 style="font-size:1.4rem">SALON SPIRITS</h2>
         <p>サロンコアでスタイリストを場に出して、アタック!<br>相手の<b>ライフ</b>を0にしたら勝ち。</p>
         <div class="stats" style="justify-content:center">
           <span class="stat">💎 <b>${money.fmt(money.get())}</b></span>
