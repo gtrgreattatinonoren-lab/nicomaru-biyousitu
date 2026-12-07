@@ -24,6 +24,8 @@
   const PACK_PRICE = 1000;
   const PACK_SIZE = 5;
   const LOSE_REWARD = 50;
+  const MAX_REDUCE = 3; // 軽減の上限(どのカードも、コストはこれより多くは下がらない)
+  const MAX_DECKS = 5;  // 保存できるデッキの数
   const RARITY_ORDER = { N: 0, R: 1, SR: 2 };
   const TYPE_LABEL = { unit: "ユニット", tech: "技", trap: "トラップ", item: "アイテム" };
 
@@ -43,11 +45,32 @@
     return col;
   }
   const setCollection = (c) => store.set("battle:collection", c);
-  function getDeck() {
-    let d = store.get("battle:deck", null);
-    if (!d || !isValidDeck(d, getCollection())) { d = autoBuild(getCollection()); store.set("battle:deck", d); }
-    return d;
+  // デッキは最大${MAX_DECKS}個まで保存できる。{ name, cards } の配列で保存し、active は使うデッキの番号
+  function getDecks() {
+    let decks = store.get("battle:decks", null);
+    if (!Array.isArray(decks) || !decks.length) {
+      // 以前の「デッキ1つだけ」の保存データがあれば引きつぐ
+      const old = store.get("battle:deck", null);
+      const col = getCollection();
+      const first = Array.isArray(old) && isValidDeck(old, col) ? old : autoBuild(col);
+      decks = [{ name: "デッキ1", cards: first }];
+      store.set("battle:decks", decks);
+      store.set("battle:active", 0);
+    }
+    // 今はないカードが入っていたら取りのぞく
+    decks.forEach((d) => { d.cards = (d.cards || []).filter((id) => C[id]); });
+    return decks;
   }
+  const setDecks = (d) => store.set("battle:decks", d);
+  function getActive() {
+    const decks = getDecks();
+    const a = store.get("battle:active", 0);
+    return a >= 0 && a < decks.length ? a : 0;
+  }
+  const setActive = (i) => store.set("battle:active", i);
+  function getDeck() { return getDecks()[getActive()].cards; }
+  const colorSummary = (cards) => Object.keys(COLORS).map((a) => [a, cards.filter((id) => C[id].attr === a).length]).filter(([, n]) => n)
+    .sort((x, y) => y[1] - x[1]).map(([a, n]) => `<span class="mini-color" style="--attr:${COLORS[a].color}">${COLORS[a].name}${n}</span>`).join("");
   function countOf(arr) { const c = {}; arr.forEach((id) => { c[id] = (c[id] || 0) + 1; }); return c; }
   function isValidDeck(deck, col) {
     if (deck.length !== DECK_SIZE) return false;
@@ -106,7 +129,9 @@
   }
   const power = (u) => C[u.id].levels[lvIndex(u)][1] + (u.temp || 0);
   const symbols = (P, attr) => P.field.filter((u) => C[u.id].attr === attr).length + P.items.filter((it) => C[it.id].attr === attr).length;
-  const costOf = (P, id) => Math.max(0, C[id].cost - Math.min(C[id].reduce, symbols(P, C[id].attr)));
+  // 軽減:自分の場に同じ色のカードが1枚あるごとにコスト-1。カードの「軽減」の数まで、かつ全体の上限 MAX_REDUCE まで
+  const reduceOf = (P, id) => Math.min(C[id].reduce || 0, MAX_REDUCE, symbols(P, C[id].attr));
+  const costOf = (P, id) => Math.max(0, C[id].cost - reduceOf(P, id));
   const needOf = (P, id) => costOf(P, id) + (C[id].type === "unit" ? 1 : 0); // ユニットはのせるコア1個も必要
   const hasItem = (P, eff) => P.items.filter((it) => C[it.id].effect[eff]);
   const guardBonus = (P, u) => (C[u.id].attr === "接客" ? C[u.id].kw : 0) + hasItem(P, "guardUp").length;
@@ -138,9 +163,10 @@
       body = `<div class="t-text"><b>【${TYPE_LABEL[k.type]}】</b>${k.text}</div>`;
     }
     const costNow = opt.player ? costOf(opt.player, id) : k.cost;
+    const down = costNow < k.cost;
     return `<div class="${cls}" ${opt.data || ""} style="--attr:${c.color}">
-      <div class="t-head"><span class="t-cost">${costNow}</span><span class="t-attr">${c.name}・${k.attr}</span><span class="t-rar">${k.rarity}</span></div>
-      <div class="t-art" style="background-image:url('img/cards/${id}.jpg')"><span class="t-type">${TYPE_LABEL[k.type]}</span>${k.reduce ? `<span class="t-red">軽減${k.reduce}</span>` : ""}</div>
+      <div class="t-head"><span class="t-cost ${down ? "down" : ""}" title="${down ? `元のコスト${k.cost}から${k.cost - costNow}軽減` : ""}">${costNow}</span><span class="t-attr">${c.name}・${k.attr}</span><span class="t-rar">${k.rarity}</span></div>
+      <div class="t-art" style="background-image:url('img/cards/${id}.jpg')"><span class="t-type">${TYPE_LABEL[k.type]}</span>${k.reduce ? `<span class="t-red">軽減 最大${Math.min(k.reduce, MAX_REDUCE)}</span>` : ""}</div>
       <div class="t-name">${k.name}</div>
       ${body}
       ${inst ? `<div class="t-power">${power(inst)}${inst.temp ? "↑" : ""}</div><div class="t-cores">${"◆".repeat(inst.cores)}</div>` : ""}
@@ -164,6 +190,7 @@
         </div>
         <div class="color-legend">${Object.entries(COLORS).map(([a, c]) => `<span style="--attr:${c.color}">${c.name}・${a}<small>【${c.kw}】</small></span>`).join("")}</div>
       </div>
+      ${deckPanelHTML()}
       <div class="panel">
         <h2>対戦相手をえらぶ</h2>
         ${RIVALS.map((r, i) => `<div class="rival" data-r="${i}">
@@ -178,8 +205,23 @@
       <p class="muted center">サロンマネーは「サロンワーク・デイズ」「カラーレシピ・パズル」でも貯まります。</p>`;
     $("#app").querySelectorAll("[data-r]").forEach((el) => { el.onclick = () => startBattle(+el.dataset.r); });
     $("#packBtn").onclick = showPackShop;
-    $("#deckBtn").onclick = showDeckEditor;
+    $("#deckBtn").onclick = showDeckList;
     $("#ruleBtn2").onclick = showRules;
+    $("#app").querySelector("#deckSel").onchange = (e) => { setActive(+e.target.value); showMenu(); };
+  }
+
+  // メニューに出す「使うデッキ」のパネル
+  function deckPanelHTML() {
+    const decks = getDecks();
+    const a = getActive();
+    const d = decks[a];
+    const ok = isValidDeck(d.cards, getCollection());
+    return `<div class="panel">
+        <h2>使うデッキ</h2>
+        <select id="deckSel" class="deck-sel">${decks.map((x, i) => `<option value="${i}" ${i === a ? "selected" : ""}>${esc(x.name)}(${x.cards.length}/${DECK_SIZE}枚)</option>`).join("")}</select>
+        <p class="muted" style="margin:6px 0 0">${colorSummary(d.cards) || "—"}
+          ${ok ? "" : `<br><span class="warn">このデッキはまだ${DECK_SIZE}枚そろっていないので対戦に使えません</span>`}</p>
+      </div>`;
   }
 
   // ===== カードパック =====
@@ -226,10 +268,64 @@
     };
   }
 
-  // ===== デッキ編集 =====
-  function showDeckEditor() {
+  // ===== デッキ一覧(複数のデッキを保存・切りかえ) =====
+  function showDeckList() {
+    const decks = getDecks();
+    const a = getActive();
     const col = getCollection();
-    let deck = getDeck().slice();
+    $("#app").innerHTML = `
+      <div class="panel">
+        <h2>デッキ一覧 <small class="muted">${decks.length}/${MAX_DECKS}</small></h2>
+        <p class="muted" style="margin:0">デッキは${MAX_DECKS}個まで保存できます。「使う」にしたデッキで対戦します。</p>
+        ${decks.map((d, i) => {
+          const ok = isValidDeck(d.cards, col);
+          return `<div class="deck-slot ${i === a ? "active" : ""}">
+            <div class="ds-info"><b>${esc(d.name)}</b> ${i === a ? '<span class="stat">使用中</span>' : ""}<br>
+              <small class="${ok ? "muted" : "warn"}">${d.cards.length}/${DECK_SIZE}枚${ok ? "" : "(未完成)"}</small> ${colorSummary(d.cards)}</div>
+            <div class="btn-row">
+              <button class="btn mini" data-use="${i}" ${i === a || !ok ? "disabled" : ""}>使う</button>
+              <button class="btn sub mini" data-edit="${i}">編集</button>
+              <button class="btn ghost mini" data-copy="${i}" ${decks.length >= MAX_DECKS ? "disabled" : ""}>コピー</button>
+              <button class="btn ghost mini" data-del="${i}" ${decks.length <= 1 ? "disabled" : ""}>削除</button>
+            </div>
+          </div>`;
+        }).join("")}
+        <div class="btn-row">
+          <button class="btn" id="newDeckBtn" ${decks.length >= MAX_DECKS ? "disabled" : ""}>＋ 新しいデッキ</button>
+          <button class="btn ghost" id="backBtn">もどる</button>
+        </div>
+      </div>`;
+    const q = (sel) => $("#app").querySelectorAll(sel);
+    q("[data-use]").forEach((el) => { el.onclick = () => { setActive(+el.dataset.use); toast("使うデッキを変えました"); showDeckList(); }; });
+    q("[data-edit]").forEach((el) => { el.onclick = () => showDeckEditor(+el.dataset.edit); });
+    q("[data-copy]").forEach((el) => { el.onclick = () => {
+      const src = decks[+el.dataset.copy];
+      decks.push({ name: (src.name + "のコピー").slice(0, 16), cards: src.cards.slice() });
+      setDecks(decks); toast("コピーしました"); showDeckList();
+    }; });
+    q("[data-del]").forEach((el) => { el.onclick = () => {
+      const i = +el.dataset.del;
+      modal("デッキを削除しますか?", `<p>「${esc(decks[i].name)}」を削除します。カードはなくなりません。</p>`, [
+        { label: "削除する", onClick: () => {
+          const cur = getActive();
+          decks.splice(i, 1); setDecks(decks);
+          setActive(i === cur ? 0 : i < cur ? cur - 1 : cur);
+          toast("削除しました"); showDeckList();
+        } }, { label: "やめる", cls: "ghost" }]);
+    }; });
+    $("#newDeckBtn").onclick = () => { showDeckEditor(-1); };
+    $("#backBtn").onclick = showMenu;
+  }
+
+  // ===== デッキ編集 =====
+  // slot:編集するデッキの番号(-1 は新しいデッキ)
+  function showDeckEditor(slot = getActive()) {
+    const col = getCollection();
+    const decks = getDecks();
+    const isNew = slot < 0 || slot >= decks.length;
+    let name = isNew ? `デッキ${decks.length + 1}` : decks[slot].name;
+    let deck = isNew ? [] : decks[slot].cards.slice();
+    let dirty = false;
     const attrOrder = Object.keys(COLORS);
     const ids = Object.keys(C).sort((a, b) => attrOrder.indexOf(C[a].attr) - attrOrder.indexOf(C[b].attr) || C[a].cost - C[b].cost);
     const draw = () => {
@@ -239,11 +335,13 @@
       $("#app").innerHTML = `
         <div class="panel">
           <h2>デッキ編集 <span class="${deck.length === DECK_SIZE ? "" : "warn"}">${deck.length}/${DECK_SIZE}枚</span></h2>
+          <label class="deck-name">デッキ名 <input id="deckName" maxlength="16" value="${esc(name)}"></label>
           <p class="muted" style="margin:0">ユニット${byType("unit")}・技${byType("tech")}・トラップ${byType("trap")}・アイテム${byType("item")}/同じカードは${MAX_COPIES}枚まで<br>
-            色:${colorCnt.map(([a, n]) => `${COLORS[a].name}${n}`).join(" ") || "—"}(同じ色を多くすると軽減でコストが下がる)</p>
+            色:${colorCnt.map(([a, n]) => `${COLORS[a].name}${n}`).join(" ") || "—"}(同じ色を多くすると軽減でコストが下がる)<br>${DECK_SIZE}枚そろっていなくても保存できます(対戦には${DECK_SIZE}枚必要)</p>
           <div class="btn-row">
-            <button class="btn" id="saveBtn" ${deck.length === DECK_SIZE ? "" : "disabled"}>保存</button>
+            <button class="btn" id="saveBtn" ${deck.length ? "" : "disabled"}>保存</button>
             <button class="btn sub" id="autoBtn">おまかせ編成</button>
+            <button class="btn ghost" id="clearBtn" ${deck.length ? "" : "disabled"}>空にする</button>
             <button class="btn ghost" id="backBtn">もどる</button>
           </div>
         </div>
@@ -259,12 +357,27 @@
             <button class="btn mini" data-plus="${id}" ${inD < Math.min(own, MAX_COPIES) && deck.length < DECK_SIZE ? "" : "disabled"}>+</button>
           </div>`;
         }).join("")}</div></div>`;
-      $("#app").querySelectorAll("[data-plus]").forEach((el) => { el.onclick = () => { deck.push(el.dataset.plus); draw(); }; });
-      $("#app").querySelectorAll("[data-minus]").forEach((el) => { el.onclick = () => { deck.splice(deck.indexOf(el.dataset.minus), 1); draw(); }; });
+      $("#app").querySelectorAll("[data-plus]").forEach((el) => { el.onclick = () => { deck.push(el.dataset.plus); dirty = true; draw(); }; });
+      $("#app").querySelectorAll("[data-minus]").forEach((el) => { el.onclick = () => { deck.splice(deck.indexOf(el.dataset.minus), 1); dirty = true; draw(); }; });
+      $("#deckName").oninput = (e) => { name = e.target.value; dirty = true; };
       $("#app").querySelectorAll("[data-info]").forEach((el) => { el.onclick = () => modal(C[el.dataset.info].name, tcgHTML(el.dataset.info, { cls: "big" })); });
-      $("#saveBtn").onclick = () => { store.set("battle:deck", deck); toast("デッキを保存しました"); showMenu(); };
-      $("#autoBtn").onclick = () => { deck = autoBuild(col); draw(); toast("2色を中心に組みました"); };
-      $("#backBtn").onclick = () => { if (!isValidDeck(deck, col)) toast("保存せずにもどりました"); showMenu(); };
+      $("#saveBtn").onclick = () => {
+        const ds = getDecks();
+        const entry = { name: name.trim().slice(0, 16) || `デッキ${ds.length + 1}`, cards: deck.slice() };
+        if (isNew) { ds.push(entry); slot = ds.length - 1; } else ds[slot] = entry;
+        setDecks(ds);
+        // 完成したデッキはそのまま「使うデッキ」にする
+        if (isValidDeck(entry.cards, col)) setActive(slot);
+        toast(isValidDeck(entry.cards, col) ? "デッキを保存しました(このデッキを使います)" : `保存しました(あと${DECK_SIZE - deck.length}枚で完成)`);
+        showDeckList();
+      };
+      $("#autoBtn").onclick = () => { deck = autoBuild(col); dirty = true; draw(); toast("2色を中心に組みました"); };
+      $("#clearBtn").onclick = () => { deck = []; dirty = true; draw(); };
+      $("#backBtn").onclick = () => {
+        if (!dirty) { showDeckList(); return; }
+        modal("保存せずにもどりますか?", "<p>変更した内容は消えます。</p>", [
+          { label: "もどる", onClick: showDeckList }, { label: "編集を続ける", cls: "ghost" }]);
+      };
     };
     draw();
   }
@@ -286,6 +399,11 @@
   }
 
   function startBattle(ri) {
+    if (!isValidDeck(getDeck(), getCollection())) {
+      modal("デッキが未完成です", `<p>使うデッキが${DECK_SIZE}枚そろっていません。デッキ一覧で完成させるか、別のデッキを「使う」にしてください。</p>`,
+        [{ label: "デッキ一覧へ", onClick: showDeckList }, { label: "とじる", cls: "ghost" }]);
+      return;
+    }
     const rival = RIVALS[ri];
     const pool = {};
     Object.keys(C).forEach((id) => { if (rival.rarity.includes(C[id].rarity)) pool[id] = MAX_COPIES; });
@@ -711,7 +829,10 @@
         <li><b>リフレッシュ</b>:休憩中のユニットが元にもどり、休憩室のコアがリザーブにもどる</li>
         <li><b>メイン</b>:コストぶんのコアを払ってカードを出す。払ったコアは休憩室へ。<br>
           ユニットは<b>コスト+のせるコア1個</b>が必要。のせたコアが増えると<b>レベルアップ</b>して技術力が上がる。<br>
-          <b>軽減</b>:同じ色のカードが自分の場にあると、1枚ごとにコスト-1(カードの軽減の数まで)</li>
+          <b>軽減</b>:同じ色のカード(ユニット・アイテム)が自分の場にあると、1枚ごとにコスト-1。<br>
+          ただし<b>上限あり</b>:そのカードに書かれた「軽減 最大○」の数まで(どのカードも最大${MAX_REDUCE}まで)。<br>
+          例:コスト6・軽減 最大3のカードは、同じ色が場に3枚以上あってもコスト3まで。<br>
+          手札のコストが<span class="t-cost down" style="display:inline-block;padding:0 7px;border-radius:50%">3</span>のように緑色なら、軽減されています。</li>
         <li><b>アタック</b>:ユニットをタップしてアタック(いちばん最初のターンはできない)。<br>
           相手は<b>トラップ</b>と<b>ブロック</b>で守れる。ブロックされたら技術力の大きい方が勝ち(同じなら相打ち)。<br>
           ブロックされなければ<b>髪へのダメージ</b>でライフ-1(減ったライフのコアは受けた側のリザーブへ)</li>
@@ -719,7 +840,8 @@
       <p><b>6つの色と固有スキル</b></p>
       <ul>${Object.entries(COLORS).map(([a, c]) => `<li>${c.name}・${a}【${c.kw}】${KW_HELP[a]}</li>`).join("")}</ul>
       <p><b>トラップ</b>:相手のアタック中に使える。<b>アイテム</b>:場に置くと効果が続く。どちらも髪へのダメージを防ぐのに役立ちます。</p>
-      <p><b>デッキ</b>:${DECK_SIZE}枚・同じカード${MAX_COPIES}枚まで。パックは💎${PACK_PRICE}SMで買えます。</p>
+      <p><b>デッキ</b>:${DECK_SIZE}枚・同じカード${MAX_COPIES}枚まで。パックは💎${PACK_PRICE}SMで買えます。<br>
+        デッキは${MAX_DECKS}個まで保存でき、メニューの「使うデッキ」で切りかえられます。</p>
       <p class="muted">効果の対象は、ユニットの効果は自動で、技は自分でえらびます。</p>`);
   }
 
@@ -729,5 +851,5 @@
   });
 
   // テスト用(ブラウザの開発ツールから状態を見るため)
-  window.__battle = { get G() { return G; }, autoBuild, getCollection, value };
+  window.__battle = { get G() { return G; }, autoBuild, getCollection, value, getDecks, getActive, costOf, reduceOf };
 })();

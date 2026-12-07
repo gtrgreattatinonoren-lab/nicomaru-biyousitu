@@ -205,3 +205,14 @@ a { color: var(--rose-d); }
 .color-legend { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
 .color-legend span { border-left: 6px solid var(--attr); background: #faf6f1; border-radius: 6px; padding: 2px 8px; font-size: .78rem; text-align: left; }
 .color-legend small { display: block; color: var(--sub); font-size: .68rem; }
+
+/* ===== 複数デッキ・軽減の表示 ===== */
+.deck-sel { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 1rem; background: #fff; }
+.deck-slot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; margin: 8px 0; }
+.deck-slot.active { border-color: var(--rose); background: #fff8f6; }
+.deck-slot .btn-row { margin: 0; }
+.deck-name { display: block; margin: 6px 0; font-size: .9rem; }
+.deck-name input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; width: 12em; }
+.mini-color { display: inline-block; font-size: .75rem; padding: 0 6px; margin-right: 3px; border-radius: 8px; color: #fff; background: var(--attr, #999); }
+.t-cost.down { background: #2e9d6a !important; color: #fff !important; }
+.warn { color: #d0473b; }
