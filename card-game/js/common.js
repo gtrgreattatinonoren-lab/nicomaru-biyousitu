@@ -50,7 +50,7 @@ const SC = (() => {
     }
     const m = bg.querySelector(".modal");
     m.innerHTML = `<h2>${title}</h2><div class="m-body">${html}</div><div class="btn-row"></div>`;
-    const row = m.querySelector(".btn-row");
+    const row = m.querySelector(":scope > .btn-row"); // 本文の中のボタン列ではなく、いちばん下のボタン列
     buttons.forEach((b) => {
       const btn = document.createElement("button");
       btn.className = "btn " + (b.cls || "");

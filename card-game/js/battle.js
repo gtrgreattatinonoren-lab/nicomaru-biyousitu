@@ -36,9 +36,12 @@
   function getCollection() {
     let col = store.get("battle:collection", null);
     if (!col) col = {};
-    // 新しいルールの初期カードを必ず持っているようにする
+    // 初期カードは1回だけ配る(売ったカードが勝手にもどらないように)
     let changed = false;
-    Object.entries(STARTER_COLLECTION).forEach(([id, n]) => { if ((col[id] || 0) < n) { col[id] = n; changed = true; } });
+    if (!store.get("battle:starterGiven", false)) {
+      Object.entries(STARTER_COLLECTION).forEach(([id, n]) => { if ((col[id] || 0) < n) { col[id] = n; changed = true; } });
+      store.set("battle:starterGiven", true);
+    }
     // 今はないカードのデータを消す
     Object.keys(col).forEach((id) => { if (!C[id]) { delete col[id]; changed = true; } });
     if (changed) store.set("battle:collection", col);
@@ -200,6 +203,8 @@
       <div class="btn-row" style="justify-content:center">
         <button class="btn sub" id="packBtn">🎁 カードパック</button>
         <button class="btn ghost" id="deckBtn">🃏 デッキ編集</button>
+        <button class="btn ghost" id="colBtn">📚 コレクション・売却</button>
+        <button class="btn ghost" id="tradeBtn">🤝 トレード</button>
         <button class="btn ghost" id="ruleBtn2">📖 遊び方</button>
       </div>
       <p class="muted center">サロンマネーは「サロンワーク・デイズ」「カラーレシピ・パズル」でも貯まります。</p>`;
@@ -207,6 +212,8 @@
     $("#packBtn").onclick = showPackShop;
     $("#deckBtn").onclick = showDeckList;
     $("#ruleBtn2").onclick = showRules;
+    $("#colBtn").onclick = () => showCollection();
+    $("#tradeBtn").onclick = showTrade;
     $("#app").querySelector("#deckSel").onchange = (e) => { setActive(+e.target.value); showMenu(); };
   }
 
@@ -266,6 +273,283 @@
       setCollection(col);
       modal("パック開封!", html, [{ label: "もう1パック", onClick: () => { showPackShop(); if (money.get() >= PACK_PRICE) $("#buyBtn").click(); } }, { label: "とじる", cls: "ghost", onClick: showPackShop }]);
     };
+  }
+
+  // ===== 持っているカードの増減(売却・トレードで使う) =====
+  const SELL_PRICE = { N: 50, R: 200, SR: 600 }; // 売ったときにもらえるサロンマネー
+  const total = (col) => Object.values(col).reduce((a, b) => a + b, 0);
+  // デッキに入っている枚数が、持っている枚数より多くなったら、デッキから取りのぞく
+  function fitDecks(col) {
+    const decks = getDecks();
+    let changed = 0;
+    decks.forEach((d) => {
+      const left = { ...col };
+      d.cards = d.cards.filter((id) => { if ((left[id] || 0) > 0) { left[id]--; return true; } changed++; return false; });
+    });
+    setDecks(decks);
+    return changed;
+  }
+  // delta = { カードID: 増やす枚数(減らすときはマイナス) }。足りなければ false
+  function changeCollection(delta) {
+    const col = getCollection();
+    for (const [id, n] of Object.entries(delta)) if (!C[id] || (col[id] || 0) + n < 0) return false;
+    Object.entries(delta).forEach(([id, n]) => { col[id] = (col[id] || 0) + n; if (col[id] <= 0) delete col[id]; });
+    setCollection(col);
+    return fitDecks(col);
+  }
+  // 手放したあとも、最低 DECK_SIZE 枚は残るようにする(デッキが組めなくならないように)
+  const canLose = (n) => total(getCollection()) - n >= DECK_SIZE;
+  // いちばん多くデッキに入れている枚数
+  const maxInDecks = (id) => Math.max(0, ...getDecks().map((d) => d.cards.filter((x) => x === id).length));
+  const cardsText = (m) => Object.entries(m).map(([id, n]) => `${esc(C[id].name)}(${C[id].rarity})×${n}`).join("、") || "なし";
+
+  // ===== コレクション・売却 =====
+  function showCollection(filter = "all") {
+    const col = getCollection();
+    const attrOrder = Object.keys(COLORS);
+    const ids = Object.keys(C).filter((id) => col[id]).filter((id) => filter === "all" || C[id].rarity === filter)
+      .sort((a, b) => attrOrder.indexOf(C[a].attr) - attrOrder.indexOf(C[b].attr) || C[a].cost - C[b].cost);
+    const extra = Object.keys(col).reduce((s, id) => s + Math.max(0, col[id] - MAX_COPIES) * SELL_PRICE[C[id].rarity], 0);
+    $("#app").innerHTML = `
+      <div class="panel">
+        <h2>コレクション・売却 <small class="muted">${total(col)}枚</small></h2>
+        <p class="muted" style="margin:0">売るとサロンマネーがもらえます:N ${SELL_PRICE.N}/R ${SELL_PRICE.R}/SR ${SELL_PRICE.SR} SM<br>
+          カードは最低${DECK_SIZE}枚は残ります。デッキに入っているカードを売ると、そのデッキから外れます。</p>
+        <p style="margin:6px 0">所持:💎 <b>${money.fmt(money.get())}</b></p>
+        <div class="btn-row">
+          ${["all", "N", "R", "SR"].map((f) => `<button class="btn mini ${f === filter ? "" : "ghost"}" data-f="${f}">${f === "all" ? "すべて" : f}</button>`).join("")}
+        </div>
+        <div class="btn-row">
+          <button class="btn sub" id="sellExtraBtn" ${extra ? "" : "disabled"}>${MAX_COPIES}枚をこえる分をまとめて売る(+${extra} SM)</button>
+          <button class="btn ghost" id="backBtn">もどる</button>
+        </div>
+      </div>
+      <div class="panel"><div class="deck-list">${ids.map((id) => {
+        const k = C[id]; const c = COLORS[k.attr];
+        return `<div class="deck-row sell-row" style="--attr:${c.color}">
+          <span class="dot"></span><span class="dr-cost">${k.cost}</span>
+          <span class="dr-name" data-info="${id}"><b>${k.name}</b> <span class="t-rar">${k.rarity}</span><br><small class="muted">デッキ使用 最大${maxInDecks(id)}枚</small></span>
+          <span class="dr-num">×${col[id]}</span>
+          <button class="btn mini sub" data-sell="${id}">売る<br><small>+${SELL_PRICE[k.rarity]}</small></button>
+        </div>`;
+      }).join("") || '<p class="muted">このレアリティのカードは持っていません</p>'}</div></div>`;
+    const q = (s) => $("#app").querySelectorAll(s);
+    q("[data-f]").forEach((el) => { el.onclick = () => showCollection(el.dataset.f); });
+    q("[data-info]").forEach((el) => { el.onclick = () => modal(C[el.dataset.info].name, tcgHTML(el.dataset.info, { cls: "big" })); });
+    q("[data-sell]").forEach((el) => { el.onclick = () => {
+      const id = el.dataset.sell; const k = C[id];
+      if (!canLose(1)) { toast(`カードは最低${DECK_SIZE}枚残す必要があります`); return; }
+      const inDeck = maxInDecks(id) >= (col[id] || 0);
+      modal("カードを売りますか?", `${tcgHTML(id)}<p>「${esc(k.name)}」を1枚売って <b>+${SELL_PRICE[k.rarity]} SM</b>${inDeck ? '<br><span class="warn">デッキに入っているので、そのデッキから1枚外れます</span>' : ""}</p>`, [
+        { label: "売る", onClick: () => {
+          const moved = changeCollection({ [id]: -1 });
+          if (moved === false) return;
+          money.add(SELL_PRICE[k.rarity]);
+          toast(`+${SELL_PRICE[k.rarity]} SM${moved ? "(デッキから外れました)" : ""}`);
+          showCollection(filter);
+        } }, { label: "やめる", cls: "ghost" }]);
+    }; });
+    $("#sellExtraBtn").onclick = () => {
+      const delta = {};
+      Object.keys(col).forEach((id) => { if (col[id] > MAX_COPIES) delta[id] = MAX_COPIES - col[id]; });
+      modal("まとめて売りますか?", `<p>同じカードを${MAX_COPIES}枚だけ残して、それ以上の分を売ります。<br><b>+${extra} SM</b></p>`, [
+        { label: "売る", onClick: () => { changeCollection(delta); money.add(extra); toast(`+${extra} SM`); showCollection(filter); } },
+        { label: "やめる", cls: "ghost" }]);
+    };
+    $("#backBtn").onclick = showMenu;
+  }
+
+  // ===== トレード(トレードコードで他のプレイヤーと交換) =====
+  // サーバーを使わないので、コード(文字列)をLINEなどで送り合って交換します。
+  //  1. Aさん:出すカード・ほしいカードを選んで「申し込みコード」を作る(出すカードは預かり中になる)
+  //  2. Bさん:申し込みコードを入力して受ける → カードが入れかわり「返事コード」ができる
+  //  3. Aさん:返事コードを入力 → ほしいカードを受け取って完了
+  // ※ コードは改ざんチェック付きですが、完全な不正防止はできません(サーバーがないため)
+  const TRADE_SALT = "salon-spirits-trade-v1";
+  function hash(str) { let h = 2166136261; for (const ch of str) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+  function encodeTrade(obj) {
+    const json = JSON.stringify(obj);
+    const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return `SS1-${b64}-${hash(TRADE_SALT + b64)}`;
+  }
+  function decodeTrade(code) {
+    const m = String(code).trim().replace(/\s+/g, "").match(/^SS1-([A-Za-z0-9_-]+)-([a-z0-9]+)$/);
+    if (!m || hash(TRADE_SALT + m[1]) !== m[2]) return null;
+    try {
+      const bin = atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
+      const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+      const okMap = (x) => x && typeof x === "object" && Object.entries(x).every(([id, n]) => C[id] && Number.isInteger(n) && n > 0 && n <= 10);
+      if (!["offer", "reply"].includes(o.t) || typeof o.id !== "string" || !okMap(o.give) || !okMap(o.want)) return null;
+      return o;
+    } catch { return null; }
+  }
+  // 相手の名前に「さん」をつける(すでについていれば、そのまま)
+  const who2 = (n) => (n ? esc(/(さん|様|ちゃん|くん)$/.test(n) ? n : n + "さん") : "相手");
+  const tradeName = () => store.get("battle:tradeName", "");
+  const getPending = () => store.get("battle:tradePending", []); // 自分が出した申し込み(預かり中)
+  const setPending = (p) => store.set("battle:tradePending", p);
+  const getUsed = () => store.get("battle:tradeUsed", []);       // 使ったコードのID(同じコードを2回使えないように)
+  const addUsed = (id) => store.set("battle:tradeUsed", [...getUsed(), id].slice(-200));
+
+  function codeBox(code, note) {
+    return `<p>${note}</p><textarea class="trade-code" readonly>${code}</textarea>
+      <div class="btn-row"><button class="btn mini" id="copyCode">コピー</button>${navigator.share ? '<button class="btn mini sub" id="shareCode">送る</button>' : ""}</div>`;
+  }
+  function wireCodeBox(code) {
+    const ta = document.querySelector(".modal .trade-code");
+    const cp = document.querySelector("#copyCode");
+    if (cp) cp.onclick = async () => {
+      try { await navigator.clipboard.writeText(code); toast("コピーしました"); }
+      catch { ta.select(); document.execCommand && document.execCommand("copy"); toast("コードを長押ししてコピーしてください"); }
+    };
+    const sh = document.querySelector("#shareCode");
+    if (sh) sh.onclick = () => navigator.share({ text: `SALON SPIRITS トレードコード\n${code}` }).catch(() => {});
+  }
+
+  function showTrade() {
+    const pend = getPending();
+    $("#app").innerHTML = `
+      <div class="panel">
+        <h2>トレード</h2>
+        <p class="muted" style="margin:0">「トレードコード」をLINEなどで送り合って、ほかのプレイヤーとカードを交換します。</p>
+        <ol class="muted small-list">
+          <li>出す人:カードを選んで<b>申し込みコード</b>を作って送る</li>
+          <li>受ける人:コードを入力して交換 →<b>返事コード</b>を送り返す</li>
+          <li>出した人:返事コードを入力して完了</li>
+        </ol>
+        <label class="deck-name">あなたの名前(相手に表示) <input id="tName" maxlength="12" value="${esc(tradeName())}"></label>
+        <div class="btn-row">
+          <button class="btn" id="newTradeBtn">申し込みコードを作る</button>
+          <button class="btn sub" id="enterCodeBtn">コードを入力</button>
+          <button class="btn ghost" id="backBtn">もどる</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>返事待ちの申し込み <small class="muted">${pend.length}件</small></h2>
+        ${pend.map((p, i) => `<div class="deck-slot">
+          <div class="ds-info"><small class="muted">${new Date(p.at).toLocaleString("ja-JP")}</small><br>
+            出す:${cardsText(p.give)}<br>ほしい:${cardsText(p.want)}</div>
+          <div class="btn-row"><button class="btn mini sub" data-show="${i}">コード表示</button><button class="btn mini ghost" data-cancel="${i}">取り消す</button></div>
+        </div>`).join("") || '<p class="muted">ありません</p>'}
+      </div>`;
+    $("#tName").oninput = (e) => store.set("battle:tradeName", e.target.value.slice(0, 12));
+    $("#newTradeBtn").onclick = () => showTradeBuilder();
+    $("#enterCodeBtn").onclick = enterCode;
+    $("#backBtn").onclick = showMenu;
+    $("#app").querySelectorAll("[data-show]").forEach((el) => { el.onclick = () => {
+      const code = pend[+el.dataset.show].code;
+      modal("申し込みコード", codeBox(code, "このコードを相手に送ってください。")); wireCodeBox(code);
+    }; });
+    $("#app").querySelectorAll("[data-cancel]").forEach((el) => { el.onclick = () => {
+      const i = +el.dataset.cancel;
+      modal("申し込みを取り消しますか?", `<p>預けていたカードが手元にもどります。<br><span class="warn">相手がすでに交換していた場合、相手のカードは返ってこなくなります。相手に確認してから取り消してください。</span></p>`, [
+        { label: "取り消す", onClick: () => {
+          const p = getPending(); const [x] = p.splice(i, 1); setPending(p);
+          changeCollection(x.give); addUsed(x.id); toast("カードがもどりました"); showTrade();
+        } }, { label: "やめる", cls: "ghost" }]);
+    }; });
+  }
+
+  // 出すカード・ほしいカードを選ぶ画面
+  function showTradeBuilder() {
+    const col = getCollection();
+    const give = {}, want = {};
+    const attrOrder = Object.keys(COLORS);
+    const all = Object.keys(C).sort((a, b) => RARITY_ORDER[C[b].rarity] - RARITY_ORDER[C[a].rarity] || attrOrder.indexOf(C[a].attr) - attrOrder.indexOf(C[b].attr));
+    const sum = (m) => Object.values(m).reduce((a, b) => a + b, 0);
+    const row = (id, map, max, key) => {
+      const k = C[id];
+      return `<div class="deck-row trade-row" style="--attr:${COLORS[k.attr].color}">
+        <span class="dot"></span><span class="dr-name" data-info="${id}"><b>${k.name}</b> <span class="t-rar">${k.rarity}</span>${key === "g" ? `<br><small class="muted">所持${col[id]}</small>` : ""}</span>
+        <span class="dr-num">${map[id] || 0}</span>
+        <button class="btn ghost mini" data-${key}m="${id}" ${map[id] ? "" : "disabled"}>−</button>
+        <button class="btn mini" data-${key}p="${id}" ${(map[id] || 0) < max ? "" : "disabled"}>+</button></div>`;
+    };
+    let tab = "g";
+    const draw = () => {
+      $("#app").innerHTML = `
+        <div class="panel">
+          <h2>申し込みコードを作る</h2>
+          <p style="margin:0">出す:${cardsText(give)}<br>ほしい:${cardsText(want)}</p>
+          <p class="muted" style="margin:4px 0">ほしいカードは空でもOK(プレゼントになります)。出すカードは返事が来るまで預かり中になります。</p>
+          <div class="btn-row">
+            <button class="btn mini ${tab === "g" ? "" : "ghost"}" data-tab="g">出すカード</button>
+            <button class="btn mini ${tab === "w" ? "" : "ghost"}" data-tab="w">ほしいカード</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="makeBtn" ${sum(give) ? "" : "disabled"}>コードを作る</button>
+            <button class="btn ghost" id="backBtn">もどる</button>
+          </div>
+        </div>
+        <div class="panel"><div class="deck-list">${tab === "g"
+          ? all.filter((id) => col[id]).map((id) => row(id, give, col[id], "g")).join("")
+          : all.map((id) => row(id, want, MAX_COPIES, "w")).join("")}</div></div>`;
+      const q = (s) => $("#app").querySelectorAll(s);
+      const bump = (map, id, d) => { map[id] = (map[id] || 0) + d; if (map[id] <= 0) delete map[id]; draw(); };
+      q("[data-gp]").forEach((el) => { el.onclick = () => bump(give, el.dataset.gp, 1); });
+      q("[data-gm]").forEach((el) => { el.onclick = () => bump(give, el.dataset.gm, -1); });
+      q("[data-wp]").forEach((el) => { el.onclick = () => bump(want, el.dataset.wp, 1); });
+      q("[data-wm]").forEach((el) => { el.onclick = () => bump(want, el.dataset.wm, -1); });
+      q("[data-tab]").forEach((el) => { el.onclick = () => { tab = el.dataset.tab; draw(); }; });
+      q("[data-info]").forEach((el) => { el.onclick = () => modal(C[el.dataset.info].name, tcgHTML(el.dataset.info, { cls: "big" })); });
+      $("#backBtn").onclick = showTrade;
+      $("#makeBtn").onclick = () => {
+        if (!canLose(sum(give))) { toast(`カードは最低${DECK_SIZE}枚残す必要があります`); return; }
+        const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        const code = encodeTrade({ t: "offer", id, from: tradeName(), give, want });
+        const neg = Object.fromEntries(Object.entries(give).map(([k, n]) => [k, -n]));
+        if (changeCollection(neg) === false) { toast("カードが足りません"); return; }
+        setPending([...getPending(), { id, code, give, want, at: Date.now() }]);
+        modal("申し込みコードができました", codeBox(code, "このコードを相手に送ってください。出すカードは預かり中になりました。"), [{ label: "OK", onClick: showTrade }]);
+        wireCodeBox(code);
+      };
+    };
+    draw();
+  }
+
+  function enterCode() {
+    const m = modal("トレードコードを入力", `<textarea class="trade-code" id="codeIn" placeholder="SS1-…"></textarea>`, [
+      { label: "読みこむ", keepOpen: true, onClick: () => handleCode($("#codeIn").value) }, { label: "やめる", cls: "ghost" }]);
+    m.querySelector("#codeIn").focus();
+  }
+  function handleCode(code) {
+    const o = decodeTrade(code);
+    if (!o) { toast("コードが正しくありません(全部コピーできているか確認してください)"); return; }
+    if (o.t === "offer") {
+      if (getPending().some((p) => p.id === o.id)) { toast("これは自分の申し込みコードです"); return; }
+      if (getUsed().includes(o.id)) { toast("このコードはもう使われています"); return; }
+      const col = getCollection();
+      const lack = Object.entries(o.want).filter(([id, n]) => (col[id] || 0) < n);
+      const wantN = Object.values(o.want).reduce((a, b) => a + b, 0);
+      const can = !lack.length && canLose(Math.max(0, wantN - Object.values(o.give).reduce((a, b) => a + b, 0)));
+      modal(`${who2(o.from)}からのトレード`, `
+        <p><b>もらえる</b>:${cardsText(o.give)}</p>
+        <p><b>わたす</b>:${cardsText(o.want)}</p>
+        ${lack.length ? `<p class="warn">わたすカードが足りません:${cardsText(Object.fromEntries(lack))}</p>` : ""}
+        ${!lack.length && !can ? `<p class="warn">カードは最低${DECK_SIZE}枚残す必要があります</p>` : ""}`, [
+        { label: "交換する", cls: can ? "" : "ghost", onClick: () => {
+          if (!can) { toast("交換できません"); return; }
+          const delta = { ...o.give };
+          Object.entries(o.want).forEach(([id, n]) => { delta[id] = (delta[id] || 0) - n; });
+          const moved = changeCollection(delta);
+          if (moved === false) { toast("交換できませんでした"); return; }
+          addUsed(o.id);
+          const reply = encodeTrade({ t: "reply", id: o.id, from: tradeName(), give: o.want, want: o.give });
+          modal("交換しました!", `<div class="cards pack-open">${Object.keys(o.give).map((id) => tcgHTML(id)).join("")}</div>
+            ${codeBox(reply, "<b>この返事コードを相手に送り返してください。</b>相手が入力すると、相手にカードが届きます。")}`, [{ label: "OK", onClick: showTrade }]);
+          wireCodeBox(reply);
+        } }, { label: "やめる", cls: "ghost" }]);
+    } else {
+      const pend = getPending();
+      const i = pend.findIndex((p) => p.id === o.id);
+      if (i < 0) { toast(getUsed().includes(o.id) ? "このトレードはもう完了しています" : "この返事コードに合う申し込みがありません"); return; }
+      const [p] = pend.splice(i, 1);
+      setPending(pend); addUsed(o.id);
+      if (Object.keys(p.want).length) changeCollection(p.want);
+      modal("トレード完了!", Object.keys(p.want).length
+        ? `<p>${who2(o.from)}からカードが届きました。</p><div class="cards pack-open">${Object.keys(p.want).map((id) => tcgHTML(id)).join("")}</div>`
+        : "<p>プレゼントが相手に届きました。</p>", [{ label: "OK", onClick: showTrade }]);
+    }
   }
 
   // ===== デッキ一覧(複数のデッキを保存・切りかえ) =====
@@ -842,6 +1126,8 @@
       <p><b>トラップ</b>:相手のアタック中に使える。<b>アイテム</b>:場に置くと効果が続く。どちらも髪へのダメージを防ぐのに役立ちます。</p>
       <p><b>デッキ</b>:${DECK_SIZE}枚・同じカード${MAX_COPIES}枚まで。パックは💎${PACK_PRICE}SMで買えます。<br>
         デッキは${MAX_DECKS}個まで保存でき、メニューの「使うデッキ」で切りかえられます。</p>
+      <p><b>売却</b>:いらないカードはサロンマネーに交換できます(N ${SELL_PRICE.N}/R ${SELL_PRICE.R}/SR ${SELL_PRICE.SR} SM)。<br>
+        <b>トレード</b>:トレードコードを送り合って、ほかのプレイヤーとカードを交換できます。</p>
       <p class="muted">効果の対象は、ユニットの効果は自動で、技は自分でえらびます。</p>`);
   }
 
@@ -851,5 +1137,5 @@
   });
 
   // テスト用(ブラウザの開発ツールから状態を見るため)
-  window.__battle = { get G() { return G; }, autoBuild, getCollection, value, getDecks, getActive, costOf, reduceOf };
+  window.__battle = { get G() { return G; }, autoBuild, getCollection, value, getDecks, getActive, costOf, reduceOf, encodeTrade, decodeTrade, changeCollection };
 })();
