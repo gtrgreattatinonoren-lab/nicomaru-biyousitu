@@ -25,7 +25,7 @@ HTML/CSS/JavaScriptだけで動く、ブラウザ用のカードゲーム集で�
 - `index.html`:ゲーム一覧(入口)
 - `css/game.css`、`js/common.js`:3つのゲームで共通のデザインと便利機能
 - `img/*.jpg`:タイトル画像・カードパック・カード裏面(Canvaで生成し、JPGで書き出したもの)
-- `img/cards/<カードID>.jpg`:SALON SPIRITSのカードイラスト(全360種のうち105種。SRは全60種、Rは一部にあり。イラストがないカードは色ごとのマークで表示。画像を置けば自動で表示される)(Canvaで生成。ファイル名は `js/battle-cards.js` のカードIDと同じ)
+- `img/cards/<カードID>.jpg`:SALON SPIRITSのカードイラスト(全360種のうち106種。SRは全60種、Rは一部にあり。イラストがないカードは色ごとのマークで表示。画像を置けば自動で表示される)(Canvaで生成。ファイル名は `js/battle-cards.js` のカードIDと同じ)
 
 ## C. SALON SPIRITSのルール(要点)
 
