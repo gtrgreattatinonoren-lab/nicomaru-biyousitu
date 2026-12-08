@@ -137,8 +137,10 @@
   const costOf = (P, id) => Math.max(0, C[id].cost - reduceOf(P, id));
   const needOf = (P, id) => costOf(P, id) + (C[id].type === "unit" ? 1 : 0); // ユニットはのせるコア1個も必要
   const hasItem = (P, eff) => P.items.filter((it) => C[it.id].effect[eff]);
-  const guardBonus = (P, u) => (C[u.id].attr === "接客" ? C[u.id].kw : 0) + hasItem(P, "guardUp").length;
-  const attackBonus = (u) => (C[u.id].attr === "カット" ? C[u.id].kw : 0);
+  const guardBonus = (P, u) => (C[u.id].attr === "接客" ? C[u.id].kw : 0) + itemSum(P, "guardUp");
+  const attackBonus = (P, u) => (C[u.id].attr === "カット" ? C[u.id].kw : 0) + itemSum(P, "atkUp");
+  // アイテムの効果の合計(同じ効果のアイテムが2つあれば2つ分)
+  const itemSum = (P, eff) => P.items.reduce((s, it) => s + (C[it.id].effect[eff] === true ? 1 : C[it.id].effect[eff] || 0), 0);
 
   function kwText(id) {
     const k = C[id];
@@ -149,8 +151,28 @@
   }
   const KW_HELP = {
     "カット": "アタック時 技術力+", "カラー": "出したとき ライフ+", "パーマ": "出したとき 相手1体のコアを減らす",
-    "ケア": "出したとき リザーブにコア+", "接客": "ブロック時 技術力+", "スタイリング": "アタック時 カードを引く",
+    "ケア": "出したとき リザーブにコア+", "接客": "ブロック時 技術力+", "スタイリング": "アタック時 相手の山札を上から捨てる",
   };
+
+  // イラストがまだないカードは、色ごとのマークを表示する
+  const ART_ICON = { "カット": "✂️", "カラー": "🎨", "パーマ": "🌀", "ケア": "🌿", "接客": "🤝", "スタイリング": "💇" };
+
+  // ===== カードの一覧で使う「しぼりこみ」 =====
+  // f = { color: "all" か 属性名, type: "all" か unit/tech/trap/item, owned: true なら持っているカードだけ }
+  function filterBarHTML(f, opt = {}) {
+    const chip = (key, val, label, style = "") => `<button class="btn mini ${f[key] === val ? "" : "ghost"}" data-fk="${key}" data-fv="${val}" style="${style}">${label}</button>`;
+    return `<div class="filter-bar">
+      <div class="btn-row">${chip("color", "all", "全色")}${Object.entries(COLORS).map(([a, c]) => chip("color", a, c.name, `--attr:${c.color}`)).join("")}</div>
+      ${opt.noType ? "" : `<div class="btn-row">${chip("type", "all", "全種類")}${Object.entries(TYPE_LABEL).map(([t, l]) => chip("type", t, l)).join("")}
+        ${opt.owned ? `<label class="own-chk"><input type="checkbox" data-own ${f.owned ? "checked" : ""}> 持っているカードだけ</label>` : ""}</div>`}
+    </div>`;
+  }
+  function wireFilter(f, redraw) {
+    $("#app").querySelectorAll("[data-fk]").forEach((el) => { el.onclick = () => { f[el.dataset.fk] = el.dataset.fv; redraw(); }; });
+    const own = $("#app").querySelector("[data-own]");
+    if (own) own.onchange = () => { f.owned = own.checked; redraw(); };
+  }
+  const passFilter = (id, f, col) => (f.color === "all" || C[id].attr === f.color) && (!f.type || f.type === "all" || C[id].type === f.type) && (!f.owned || (col && col[id]));
 
   // ===== カードの見た目 =====
   function tcgHTML(id, opt = {}) {
@@ -169,7 +191,7 @@
     const down = costNow < k.cost;
     return `<div class="${cls}" ${opt.data || ""} style="--attr:${c.color}">
       <div class="t-head"><span class="t-cost ${down ? "down" : ""}" title="${down ? `元のコスト${k.cost}から${k.cost - costNow}軽減` : ""}">${costNow}</span><span class="t-attr">${c.name}・${k.attr}</span><span class="t-rar">${k.rarity}</span></div>
-      <div class="t-art" style="background-image:url('img/cards/${id}.jpg')"><span class="t-type">${TYPE_LABEL[k.type]}</span>${k.reduce ? `<span class="t-red">軽減 最大${Math.min(k.reduce, MAX_REDUCE)}</span>` : ""}</div>
+      <div class="t-art"><span class="t-icon">${ART_ICON[k.attr]}</span><img src="img/cards/${id}.jpg" alt="" loading="lazy" onerror="this.remove()"><span class="t-type">${TYPE_LABEL[k.type]}</span>${k.reduce ? `<span class="t-red">軽減 最大${Math.min(k.reduce, MAX_REDUCE)}</span>` : ""}</div>
       <div class="t-name">${k.name}</div>
       ${body}
       ${inst ? `<div class="t-power">${power(inst)}${inst.temp ? "↑" : ""}</div><div class="t-cores">${"◆".repeat(inst.cores)}</div>` : ""}
@@ -304,10 +326,11 @@
   const cardsText = (m) => Object.entries(m).map(([id, n]) => `${esc(C[id].name)}(${C[id].rarity})×${n}`).join("、") || "なし";
 
   // ===== コレクション・売却 =====
+  const colFilter = { color: "all", type: "all" };
   function showCollection(filter = "all") {
     const col = getCollection();
     const attrOrder = Object.keys(COLORS);
-    const ids = Object.keys(C).filter((id) => col[id]).filter((id) => filter === "all" || C[id].rarity === filter)
+    const ids = Object.keys(C).filter((id) => col[id]).filter((id) => filter === "all" || C[id].rarity === filter).filter((id) => passFilter(id, colFilter))
       .sort((a, b) => attrOrder.indexOf(C[a].attr) - attrOrder.indexOf(C[b].attr) || C[a].cost - C[b].cost);
     const extra = Object.keys(col).reduce((s, id) => s + Math.max(0, col[id] - MAX_COPIES) * SELL_PRICE[C[id].rarity], 0);
     $("#app").innerHTML = `
@@ -316,6 +339,7 @@
         <p class="muted" style="margin:0">売るとサロンマネーがもらえます:N ${SELL_PRICE.N}/R ${SELL_PRICE.R}/SR ${SELL_PRICE.SR} SM<br>
           カードは最低${DECK_SIZE}枚は残ります。デッキに入っているカードを売ると、そのデッキから外れます。</p>
         <p style="margin:6px 0">所持:💎 <b>${money.fmt(money.get())}</b></p>
+        ${filterBarHTML(colFilter)}
         <div class="btn-row">
           ${["all", "N", "R", "SR"].map((f) => `<button class="btn mini ${f === filter ? "" : "ghost"}" data-f="${f}">${f === "all" ? "すべて" : f}</button>`).join("")}
         </div>
@@ -335,6 +359,7 @@
       }).join("") || '<p class="muted">このレアリティのカードは持っていません</p>'}</div></div>`;
     const q = (s) => $("#app").querySelectorAll(s);
     q("[data-f]").forEach((el) => { el.onclick = () => showCollection(el.dataset.f); });
+    wireFilter(colFilter, () => showCollection(filter));
     q("[data-info]").forEach((el) => { el.onclick = () => modal(C[el.dataset.info].name, tcgHTML(el.dataset.info, { cls: "big" })); });
     q("[data-sell]").forEach((el) => { el.onclick = () => {
       const id = el.dataset.sell; const k = C[id];
@@ -466,6 +491,7 @@
         <button class="btn mini" data-${key}p="${id}" ${(map[id] || 0) < max ? "" : "disabled"}>+</button></div>`;
     };
     let tab = "g";
+    const tf = { color: "all", type: "all" };
     const draw = () => {
       $("#app").innerHTML = `
         <div class="panel">
@@ -481,9 +507,9 @@
             <button class="btn ghost" id="backBtn">もどる</button>
           </div>
         </div>
-        <div class="panel"><div class="deck-list">${tab === "g"
-          ? all.filter((id) => col[id]).map((id) => row(id, give, col[id], "g")).join("")
-          : all.map((id) => row(id, want, MAX_COPIES, "w")).join("")}</div></div>`;
+        <div class="panel">${filterBarHTML(tf)}<div class="deck-list">${tab === "g"
+          ? all.filter((id) => col[id] && passFilter(id, tf)).map((id) => row(id, give, col[id], "g")).join("")
+          : all.filter((id) => passFilter(id, tf)).map((id) => row(id, want, MAX_COPIES, "w")).join("")}</div></div>`;
       const q = (s) => $("#app").querySelectorAll(s);
       const bump = (map, id, d) => { map[id] = (map[id] || 0) + d; if (map[id] <= 0) delete map[id]; draw(); };
       q("[data-gp]").forEach((el) => { el.onclick = () => bump(give, el.dataset.gp, 1); });
@@ -492,6 +518,7 @@
       q("[data-wm]").forEach((el) => { el.onclick = () => bump(want, el.dataset.wm, -1); });
       q("[data-tab]").forEach((el) => { el.onclick = () => { tab = el.dataset.tab; draw(); }; });
       q("[data-info]").forEach((el) => { el.onclick = () => modal(C[el.dataset.info].name, tcgHTML(el.dataset.info, { cls: "big" })); });
+      wireFilter(tf, draw);
       $("#backBtn").onclick = showTrade;
       $("#makeBtn").onclick = () => {
         if (!canLose(sum(give))) { toast(`カードは最低${DECK_SIZE}枚残す必要があります`); return; }
@@ -611,8 +638,10 @@
     let deck = isNew ? [] : decks[slot].cards.slice();
     let dirty = false;
     const attrOrder = Object.keys(COLORS);
-    const ids = Object.keys(C).sort((a, b) => attrOrder.indexOf(C[a].attr) - attrOrder.indexOf(C[b].attr) || C[a].cost - C[b].cost);
+    const allIds = Object.keys(C).sort((a, b) => attrOrder.indexOf(C[a].attr) - attrOrder.indexOf(C[b].attr) || C[a].cost - C[b].cost);
+    const f = { color: "all", type: "all", owned: true };
     const draw = () => {
+      const ids = allIds.filter((id) => passFilter(id, f, col));
       const cnt = countOf(deck);
       const byType = (t) => deck.filter((id) => C[id].type === t).length;
       const colorCnt = attrOrder.map((a) => [a, deck.filter((id) => C[id].attr === a).length]).filter(([, n]) => n);
@@ -629,7 +658,7 @@
             <button class="btn ghost" id="backBtn">もどる</button>
           </div>
         </div>
-        <div class="panel"><div class="deck-list">${ids.map((id) => {
+        <div class="panel">${filterBarHTML(f, { owned: true })}<p class="muted" style="margin:4px 0">${ids.length}種を表示</p><div class="deck-list">${ids.map((id) => {
           const k = C[id]; const c = COLORS[k.attr]; const own = col[id] || 0; const inD = cnt[id] || 0;
           if (!own) return `<div class="deck-row unknown" style="--attr:${c.color}"><span class="dot"></span><span class="dr-cost">${k.cost}</span><span class="dr-name">?????(${c.name})</span><span class="t-rar">${k.rarity}</span></div>`;
           const desc = k.type === "unit" ? `${kwText(id)} ${k.levels.map((l) => l[1]).join("→")}${k.text ? " " + k.text : ""}` : `【${TYPE_LABEL[k.type]}】${k.text}`;
@@ -644,6 +673,7 @@
       $("#app").querySelectorAll("[data-plus]").forEach((el) => { el.onclick = () => { deck.push(el.dataset.plus); dirty = true; draw(); }; });
       $("#app").querySelectorAll("[data-minus]").forEach((el) => { el.onclick = () => { deck.splice(deck.indexOf(el.dataset.minus), 1); dirty = true; draw(); }; });
       $("#deckName").oninput = (e) => { name = e.target.value; dirty = true; };
+      wireFilter(f, draw);
       $("#app").querySelectorAll("[data-info]").forEach((el) => { el.onclick = () => modal(C[el.dataset.info].name, tcgHTML(el.dataset.info, { cls: "big" })); });
       $("#saveBtn").onclick = () => {
         const ds = getDecks();
@@ -706,9 +736,15 @@
     G.active = P;
     G.turnNo++;
     if (G.turnNo > 1) {
-      const up = 1 + hasItem(P, "coreUp").length;
+      const up = 1 + itemSum(P, "coreUp");
       P.reserve += up;
-      if (!drawCard(P)) { log(`${who(P)}の山札がなくなった!`); return finish(opp(P)); }
+      for (let i = 0; i < 1 + itemSum(P, "drawUp"); i++) {
+        if (!drawCard(P)) { log(`${who(P)}の山札がなくなった!`); return finish(opp(P)); }
+      }
+      const lifeUp = P.items.find((it) => C[it.id].effect.lifeUp);
+      if (lifeUp && P.life <= C[lifeUp.id].effect.lifeUp) { P.life += 1; log(`  「${C[lifeUp.id].name}」でライフ+1`); }
+      const wt = itemSum(P, "waveTurn");
+      if (wt) { const t = autoTarget(opp(P), "wave", wt); if (t) drainCores(opp(P), t, wt); }
     }
     // リフレッシュ
     P.field.forEach((u) => { u.tapped = false; u.temp = 0; });
@@ -751,6 +787,12 @@
     return null;
   }
 
+  // 相手の山札を上からn枚捨てる(青の得意技)。山札がなくなると、次に引けずに負けになる
+  function millCards(O, n) {
+    const k = Math.min(n, O.deck.length);
+    O.deck.splice(O.deck.length - k, k);
+    if (k) log(`  ${who(O)}の山札を${k}枚捨てた(残り${O.deck.length}枚)`);
+  }
   function applyEffect(P, eff, target) {
     const O = opp(P);
     if (eff.draw) { for (let i = 0; i < eff.draw; i++) drawCard(P); log(`  カードを${eff.draw}枚引いた`); }
@@ -759,6 +801,12 @@
     if (eff.destroy) { const t = target || autoTarget(O, "destroy", eff.destroy); if (t) removeUnit(O, t); }
     if (eff.tap) { const t = target || autoTarget(O, "tap"); if (t) { t.tapped = true; log(`  「${C[t.id].name}」を休憩させた`); } }
     if (eff.wave) { const t = autoTarget(O, "wave", eff.wave); if (t) drainCores(O, t, eff.wave); }
+    if (eff.mill) millCards(O, eff.mill);
+    if (eff.refresh) {
+      const list = P.field.filter((u) => u.tapped).sort((a, b) => power(b) - power(a)).slice(0, eff.refresh);
+      list.forEach((u) => { u.tapped = false; });
+      if (list.length) log(`  ${list.map((u) => `「${C[u.id].name}」`).join("")}が元にもどった(回復)`);
+    }
     if (eff.buff && target) { target.temp = (target.temp || 0) + eff.buff; log(`  「${C[target.id].name}」の技術力+${eff.buff}`); }
   }
 
@@ -773,7 +821,11 @@
   function onAttackUnit(P, u) {
     const k = C[u.id];
     if (k.attr === "カット") { u.temp = (u.temp || 0) + k.kw; log(`  【スピードカット】技術力+${k.kw}`); }
-    if (k.attr === "スタイリング") applyEffect(P, { draw: k.kw });
+    if (k.attr === "スタイリング") { log(`  【仕上げ】`); millCards(opp(P), k.kw); }
+    const atk = itemSum(P, "atkUp");
+    if (atk) { u.temp = (u.temp || 0) + atk; log(`  アイテムの効果で技術力+${atk}`); }
+    const mill = itemSum(P, "millUp");
+    if (mill) millCards(opp(P), mill);
     if (k.extra?.onAttack) applyEffect(P, k.extra.onAttack);
   }
 
@@ -820,7 +872,10 @@
       if (e.negate) { negate = true; log("  このアタックの髪へのダメージは0になる"); }
       if (e.destroyAttacker && power(a) <= e.destroyAttacker) removeUnit(P, a);
       if (e.drainAttacker) drainCores(P, a, e.drainAttacker);
-      if (e.bounceAttacker) { P.field = P.field.filter((x) => x !== a); P.reserve += a.cores; P.hand.push(a.id); log(`  「${ak.name}」が手札にもどった`); }
+      if (e.bounceAttacker && P.field.includes(a)) { P.field = P.field.filter((x) => x !== a); P.reserve += a.cores; P.hand.push(a.id); log(`  「${ak.name}」が手札にもどった`); }
+      // トラップのそのほかの効果(カードを引く・ライフ・コア・山札を捨てる・回復)
+      const { draw, life, cores, mill, refresh } = e;
+      if (draw || life || cores || mill || refresh) applyEffect(D, { draw, life, cores, mill, refresh });
       render();
     }
     if (!P.field.includes(a)) { log("  → アタック終了"); render(); return; }
@@ -848,6 +903,7 @@
       } else log("  髪へのダメージを防いだ!");
     }
     a.temp = 0;
+    if (ak.extra?.vigilant && P.field.includes(a)) { a.tapped = false; log(`  「${ak.name}」は休憩せずに元にもどった`); }
     render();
     checkWin();
   }
@@ -878,7 +934,10 @@
     if (needOf(P, id) > P.reserve) return false;
     if (k.type === "unit" && P.field.length >= MAX_FIELD) return false;
     if (k.type === "item" && P.items.length >= MAX_ITEMS) return false;
-    if (k.type === "tech") { const t = targetsFor(P, k.effect); if (t && t.length === 0) return false; }
+    if (k.type === "tech") {
+      const t = targetsFor(P, k.effect); if (t && t.length === 0) return false;
+      if (k.effect.refresh && !k.effect.draw && !P.field.some((u) => u.tapped)) return false; // 回復する相手がいない
+    }
     return true;
   }
 
@@ -1002,7 +1061,8 @@
         if (e.buff) score -= 4; // 攻撃前に使うのはもったいないので後回し
         if (e.destroy || e.tap) score += target ? power(target) : -9;
         if (e.life && P.life >= START_LIFE) score -= 3;
-        if (e.cores && !P.hand.some((h) => h !== id && needOf(P, h) > P.reserve && needOf(P, h) <= P.reserve + e.cores)) return;
+        if (e.mill) score += 1 + e.mill * 0.5;
+        if (e.cores && !e.draw && !e.tap && !P.hand.some((h) => h !== id && needOf(P, h) > P.reserve && needOf(P, h) <= P.reserve + e.cores)) return;
       }
       if (k.type === "item") score += 1;
       if (!best || score > best.score) best = { i, score, target };
@@ -1045,7 +1105,7 @@
       if (P.field.filter((u) => !u.tapped).length <= keepBack) break;
       const blockers = G.me.field.filter((u) => !u.tapped);
       const strongest = blockers.length ? Math.max(...blockers.map((b) => power(b) + guardBonus(G.me, b))) : -1;
-      const ap = power(a) + attackBonus(a);
+      const ap = power(a) + attackBonus(G.cpu, a);
       const go = C[a.id].extra?.unblockable || !blockers.length || ap > strongest || G.me.life <= 2 || (ap === strongest && Math.random() < 0.4);
       if (!go) continue;
       await attack(P, a.uid);
@@ -1122,7 +1182,8 @@
           ブロックされなければ<b>髪へのダメージ</b>でライフ-1(減ったライフのコアは受けた側のリザーブへ)</li>
       </ol>
       <p><b>6つの色と固有スキル</b></p>
-      <ul>${Object.entries(COLORS).map(([a, c]) => `<li>${c.name}・${a}【${c.kw}】${KW_HELP[a]}</li>`).join("")}</ul>
+      <ul>${Object.entries(COLORS).map(([a, c]) => `<li><b>${c.name}・${a}</b>【${c.kw}】${KW_HELP[a]}<br><small>得意なこと:${c.trait}</small></li>`).join("")}</ul>
+      <p class="muted">色ごとの得意なことは、初期のバトルスピリッツの色の傾向を参考にしたオリジナル設定です。</p>
       <p><b>トラップ</b>:相手のアタック中に使える。<b>アイテム</b>:場に置くと効果が続く。どちらも髪へのダメージを防ぐのに役立ちます。</p>
       <p><b>デッキ</b>:${DECK_SIZE}枚・同じカード${MAX_COPIES}枚まで。パックは💎${PACK_PRICE}SMで買えます。<br>
         デッキは${MAX_DECKS}個まで保存でき、メニューの「使うデッキ」で切りかえられます。</p>
@@ -1137,5 +1198,5 @@
   });
 
   // テスト用(ブラウザの開発ツールから状態を見るため)
-  window.__battle = { get G() { return G; }, autoBuild, getCollection, value, getDecks, getActive, costOf, reduceOf, encodeTrade, decodeTrade, changeCollection };
+  window.__battle = { get G() { return G; }, autoBuild, getCollection, value, getDecks, getActive, costOf, reduceOf, encodeTrade, decodeTrade, changeCollection, applyEffect, itemSum, onAttackUnit, beginTurn };
 })();

@@ -223,3 +223,13 @@ a { color: var(--rose-d); }
 .trade-row { grid-template-columns: 8px 1fr 30px auto auto; }
 .trade-code { width: 100%; min-height: 90px; font-family: monospace; font-size: .8rem; word-break: break-all; padding: 8px; border: 1px solid var(--line); border-radius: 10px; box-sizing: border-box; }
 .small-list { font-size: .85rem; margin: 6px 0; padding-left: 1.4em; }
+
+/* ===== 360種対応(イラストなしの表示・しぼりこみ) ===== */
+.tcg .t-art { display: grid; place-items: center; overflow: hidden; }
+.tcg .t-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.tcg .t-art .t-icon { font-size: 2rem; opacity: .55; }
+.tcg .t-art .t-type, .tcg .t-art .t-red { z-index: 1; }
+.filter-bar .btn-row { margin: 4px 0; gap: 4px; flex-wrap: wrap; }
+.filter-bar .btn.mini[style*="--attr"]:not(.ghost) { background: var(--attr); border-color: var(--attr); }
+.filter-bar .btn.mini.ghost[style*="--attr"] { border-color: var(--attr); color: var(--attr); }
+.own-chk { font-size: .85rem; display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
