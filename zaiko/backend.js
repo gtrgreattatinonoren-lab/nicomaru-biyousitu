@@ -1,0 +1,117 @@
+// データの保存(Firebase)とレシートの読み取り(Gemini)
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, connectAuthEmulator } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+import { getFirestore, collection, doc, query, where, orderBy, limit, getDocs, getDoc, onSnapshot, runTransaction, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+import { firebaseConfig } from './config.js';
+
+export const configured = !!firebaseConfig.apiKey;
+let db, auth;
+if (configured) {
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+  if (firebaseConfig.emulator) { // 開発時のテスト用
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  }
+}
+const item = id => doc(db, 'items', id);
+const round = n => Math.round(n * 100) / 100;
+const added = (d, n) => { const qty = Math.max(0, round((Number(d.qty) || 0) + n)); return qty ? { qty } : { qty, exp: '' }; };
+
+export const onUser = f => onAuthStateChanged(auth, f);
+export const login = (mail, pw) => signInWithEmailAndPassword(auth, mail, pw);
+export const logout = () => signOut(auth);
+export const newId = () => doc(collection(db, 'items')).id;
+
+export const watchItems = (f, err) => onSnapshot(collection(db, 'items'), { includeMetadataChanges: true }, f, err);
+export const watchReceipts = (f, err) => onSnapshot(query(collection(db, 'receipts'), orderBy('at', 'desc'), limit(20)), f, err);
+
+// 書き込みはすべてトランザクション。家族が同時に操作しても数が消えない。
+export const createItem = (id, d) => runTransaction(db, async t => {
+  t.set(item(id), { min: 0, place: '', exp: '', aliases: [], ...d, updatedAt: Date.now() });
+});
+export const changeItem = (id, fn) => runTransaction(db, async t => {
+  const s = await t.get(item(id));
+  if (!s.exists()) throw { code: 'gone' };
+  const p = { ...fn(s.data()), updatedAt: Date.now() };
+  t.update(item(id), p);
+  return { ...s.data(), ...p };
+});
+export const addQty = (id, n) => changeItem(id, d => added(d, n));
+export const removeItem = id => runTransaction(db, async t => { t.delete(item(id)); });
+
+export const alreadyTaken = async key => (await getDocs(query(collection(db, 'receipts'), where('key', '==', key)))).docs.some(s => !s.data().undone);
+
+// レシート1枚分を「全部入る」か「何も入らない」かのどちらかで保存する。
+export const saveReceipt = (id, head, jobs) => runTransaction(db, async t => {
+  const rref = doc(db, 'receipts', id);
+  if ((await t.get(rref)).exists()) return; // 同じ保存のやり直しで二重に増やさない
+  const old = await Promise.all(jobs.map(j => t.get(item(j.id))));
+  jobs.forEach((j, i) => {
+    const d = old[i].exists() ? old[i].data() : null, now = Date.now();
+    if (d) t.update(item(j.id), { ...added(d, j.qty), aliases: [...new Set([...(d.aliases || []), ...j.raws])].slice(-8), updatedAt: now });
+    else t.set(item(j.id), { name: j.name, cat: j.cat, unit: j.unit, qty: j.qty, min: 0, place: '', exp: '', aliases: j.raws.slice(0, 8), updatedAt: now });
+  });
+  t.set(rref, { ...head, at: Date.now(), undone: false, lines: jobs.map(j => ({ id: j.id, name: j.name, qty: j.qty })) });
+});
+export const undoReceipt = id => runTransaction(db, async t => {
+  const rref = doc(db, 'receipts', id), r = await t.get(rref);
+  if (!r.exists() || r.data().undone) return 0;
+  const lines = r.data().lines, old = await Promise.all(lines.map(l => t.get(item(l.id))));
+  lines.forEach((l, i) => { if (old[i].exists()) t.update(item(l.id), { ...added(old[i].data(), -l.qty), updatedAt: Date.now() }); });
+  t.update(rref, { undone: true });
+  return old.filter(s => !s.exists()).length;
+});
+
+const keyRef = () => doc(db, 'settings', 'gemini');
+export const getKey = async () => (await getDoc(keyRef())).data()?.key || '';
+export const setKey = key => runTransaction(db, async t => { t.set(keyRef(), { key }); });
+
+// ---- Gemini ----
+const API = 'https://generativelanguage.googleapis.com/v1beta/';
+async function toPart(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch { throw { code: 'image' }; }
+  const k = Math.min(1, 3000 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  return { inlineData: { mimeType: 'image/jpeg', data: c.toDataURL('image/jpeg', .85).split(',')[1] } };
+}
+async function api(path, key, signal, body) {
+  let r;
+  try {
+    r = await fetch(API + path, { method: body ? 'POST' : 'GET', signal, headers: { 'x-goog-api-key': key, ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
+  } catch (e) { throw { code: signal.aborted ? 'cancelled' : 'network' }; }
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) return j;
+  const m = JSON.stringify(j.error || '');
+  throw { code: /API_KEY|api key/i.test(m) || r.status === 401 || r.status === 403 ? 'key' : r.status === 429 ? 'limit' : r.status === 404 ? 'model' : r.status >= 500 ? 'server' : 'request', detail: j.error?.message };
+}
+// モデル名は頻繁に変わるため、使えるものをその場で調べ、新しい Flash から順に試す。
+async function models(key, signal) {
+  const list = (await api('models?pageSize=1000', key, signal)).models || [];
+  return list.filter(m => m.supportedGenerationMethods?.includes('generateContent'))
+    .map(m => /^models\/gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/.exec(m.name)).filter(Boolean)
+    .sort((a, b) => b[1] - a[1] || (a[2] ? 1 : 0) - (b[2] ? 1 : 0)).map(m => m[0]).slice(0, 4);
+}
+export const checkKey = async key => { if (!(await models(key, new AbortController().signal)).length) throw { code: 'model' }; };
+export async function readReceipt(prompt, files, signal) {
+  const key = await getKey();
+  if (!key) throw { code: 'nokey' };
+  const parts = [];
+  for (const f of files) parts.push(await toPart(f));
+  const body = { contents: [{ role: 'user', parts: [...parts, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } };
+  let last = { code: 'model' };
+  for (const m of await models(key, signal)) {
+    try {
+      const j = await api(m + ':generateContent', key, signal, body);
+      const text = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+      try { return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { throw { code: 'json' }; }
+    } catch (e) {
+      last = e;
+      if (!['limit', 'model', 'server'].includes(e.code)) throw e;
+    }
+  }
+  throw last;
+}

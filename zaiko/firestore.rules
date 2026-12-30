@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// 家族の在庫アプリ専用のルールです。美容室の予約システムには貼り付けないでください。
+// 下の「ここに家族用アカウントのUID」を、Authentication で作った
+// 家族用アカウントの「ユーザー UID」に書き換えてから公開してください。
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isFamily() {
+      return request.auth != null
+        && request.auth.uid == 'ここに家族用アカウントのUID';
+    }
+
+    match /items/{id}    { allow read, write: if isFamily(); }
+    match /receipts/{id} { allow read, write: if isFamily(); }
+    match /settings/{id} { allow read, write: if isFamily(); }
+    // 上に書いていない場所は、すべて拒否されます。
+  }
+}
