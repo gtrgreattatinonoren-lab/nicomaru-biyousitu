@@ -60,7 +60,7 @@ dialog::backdrop{background:#0009}
 .ln{border-bottom:2px dashed var(--line);padding-block:12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 10px}
 .ln>div{grid-column:2;display:flex;gap:8px;flex-wrap:wrap}.ln.off>div{display:none}
 .ln.off .raw{text-decoration:line-through;color:var(--sub)}
-.raw{overflow-wrap:anywhere}.ln .t{flex:1 1 200px}.ln .q{flex:0 0 84px;width:84px}.ln .u{flex:0 0 76px;width:76px}.ln .c{flex:1 1 100%}#rv-g{width:100%;height:64px;border:0;margin-top:12px;background:#fff}
+.raw{overflow-wrap:anywhere}.ln .t{flex:1 1 200px}.ln .q{flex:0 0 84px;width:84px}.ln .u{flex:0 0 76px;width:76px}.ln .c{flex:1 1 100%}.look{display:inline-flex;align-items:center;min-height:44px;font-size:14px;flex:1 1 100%}.look.un{justify-content:center;border:2px solid var(--red);border-radius:8px;color:var(--red);font-weight:700;font-size:16px;text-decoration:none}
 .go{position:sticky;bottom:0;background:var(--paper);padding-block:14px;border-top:2px solid var(--ink)}
 .spin{height:6px;background:var(--line);margin-block:18px;overflow:hidden}.spin i{display:block;height:100%;width:30%;background:var(--btn);animation:s 1.4s infinite alternate ease-in-out}
 @keyframes s{to{margin-left:70%}}@media(prefers-reduced-motion:reduce){.spin i{animation:none;width:100%}}
@@ -103,6 +103,6 @@ ol{padding-inline-start:1.4em;margin:12px 0}a{color:inherit}
  </div><p class="err" id="f-err" role="alert"></p>
  <div class="ft"><button type="button" id="f-del">削除</button><button type="button" class="sp" id="f-no">やめる</button><button class="red">保存</button></div></form></dialog>
 <dialog id="bz" aria-labelledby="bz-t"><div class="d"><h2 id="bz-t">レシートを読んでいます</h2><p>1分ほどかかることがあります。</p><div class="spin"><i></i></div><button id="bz-no">中止</button></div></dialog>
-<dialog id="rv" aria-labelledby="rv-t"><div class="d"><h2 id="rv-t">この内容で増やしますか？</h2><p id="rv-s"></p><p class="err" id="rv-w" role="alert"></p><p id="rv-n"></p><div id="rv-l"></div><iframe id="rv-g" title="Google検索の候補" sandbox="allow-popups allow-popups-to-escape-sandbox" hidden></iframe>
+<dialog id="rv" aria-labelledby="rv-t"><div class="d"><h2 id="rv-t">この内容で増やしますか？</h2><p id="rv-s"></p><p class="err" id="rv-w" role="alert"></p><p id="rv-n"></p><div id="rv-l"></div>
  <div class="ft go"><button id="rv-no">やめる</button><button class="red sp" id="rv-go"></button></div></div></dialog>
-<script type="module" src="app.js?v=3"></script></body></html>
+<script type="module" src="app.js?v=4"></script></body></html>

@@ -14,8 +14,6 @@ service cloud.firestore {
     match /items/{id}    { allow read, write: if isFamily(); }
     match /receipts/{id} { allow read, write: if isFamily(); }
     match /settings/{id} { allow read, write: if isFamily(); }
-    // 名前が分からなかった商品の表記だけは、ログインなしで読める(Claude Code が起動時に調べるため)
-    match /public/ask    { allow get: if true; allow write: if isFamily(); }
     // 上に書いていない場所は、すべて拒否されます。
   }
 }
