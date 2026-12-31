@@ -52,9 +52,9 @@ function render(){
  $('sum').textContent=all.length?`${all.length}品目のうち、買い足すもの${buy}、期限が3日以内${soon}`:'まだ何も入っていません';
  const E=$('empty');E.hidden=!!vis.length;
  if(!vis.length){const none=!all.length;
-  E.children[0].textContent=none?'最初の在庫を入れましょう':S.tab==='buy'&&!q?'買い足すものはありません':'見つかりませんでした';
-  E.children[1].textContent=none?'レシートの写真を添付するか、家にあるものを下から選んでください。数は後から直せます。':S.tab==='buy'&&!q?'残りが「この数以下」になった品が、ここに並びます。':'言葉や表示の絞り込みを変えてみてください。';
-  E.children[2].hidden=!none}
+  E.children[1].textContent=none?'最初の在庫を入れましょう':S.tab==='buy'&&!q?'買い足すものはありません':'見つかりませんでした';
+  E.children[2].textContent=none?'レシートの写真を添付するか、家にあるものを下から選んでください。数は後から直せます。':S.tab==='buy'&&!q?'残りが「この数以下」になった品が、ここに並びます。':'言葉や表示の絞り込みを変えてみてください。';
+  E.children[3].hidden=!none;$('e-pic').src=none?'use.webp':'list.webp'}
  $('hist').hidden=!receipts.length;
  $('hl').replaceChildren(...receipts.map(r=>{const d=r.d,ls=Array.isArray(d.lines)?d.lines:[];
   return el('div',{},el('p',{},el('b',{textContent:[d.store||'店名不明',d.date].filter(Boolean).join('　')}),el('small',{textContent:ls.map(l=>`${l.name} ＋${l.qty}`).join('、')})),
@@ -64,7 +64,7 @@ TABS.forEach(([k])=>$('tabs').append(el('button',{onclick(){S.tab=k;render()}}))
 $('q').oninput=e=>{S.q=e.target.value;render()};
 $('copy').onclick=async()=>{const t=[...items].filter(([i,d])=>low(i,d)).map(([i,d])=>`・${d.name}（残り${qty(i,d)}${d.unit||'個'}）`).join('\n');
  try{await navigator.clipboard.writeText('買い物リスト\n'+t);say('コピーしました。LINEなどに貼り付けられます。')}catch{say('コピーできませんでした。')}};
-START.forEach(([name,cat,unit])=>$('empty').children[2].append(el('button',{textContent:name,async onclick(){this.disabled=true;try{await create({name,cat,unit,qty:1})}catch(e){say(why(e))}this.disabled=false}})));
+START.forEach(([name,cat,unit])=>$('empty').children[3].append(el('button',{textContent:name,async onclick(){this.disabled=true;try{await create({name,cat,unit,qty:1})}catch(e){say(why(e))}this.disabled=false}})));
 
 // ---- 手で追加・編集 ----
 const create=d=>B.createItem(B.newId(),d);
