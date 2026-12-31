@@ -50,8 +50,8 @@ export const saveReceipt = (id, head, jobs) => runTransaction(db, async t => {
   const old = await Promise.all(jobs.map(j => t.get(item(j.id))));
   jobs.forEach((j, i) => {
     const d = old[i].exists() ? old[i].data() : null, now = Date.now();
-    if (d) t.update(item(j.id), { ...added(d, j.qty), aliases: [...new Set([...(d.aliases || []), ...j.raws])].slice(-8), updatedAt: now });
-    else t.set(item(j.id), { name: j.name, cat: j.cat, unit: j.unit, qty: j.qty, min: 0, place: '', exp: '', aliases: j.raws.slice(0, 8), updatedAt: now });
+    if (d) t.update(item(j.id), { ...added(d, j.qty), aliases: [...new Set([...(d.aliases || []), ...j.raws])].slice(-30), updatedAt: now });
+    else t.set(item(j.id), { name: j.name, cat: j.cat, unit: j.unit, qty: j.qty, min: 0, place: '', exp: '', aliases: j.raws.slice(0, 30), updatedAt: now });
   });
   t.set(rref, { ...head, at: Date.now(), undone: false, lines: jobs.map(j => ({ id: j.id, name: j.name, qty: j.qty })) });
 });
@@ -93,7 +93,7 @@ async function models(key, signal) {
   const list = (await api('models?pageSize=1000', key, signal)).models || [];
   return list.filter(m => m.supportedGenerationMethods?.includes('generateContent'))
     .map(m => /^models\/gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/.exec(m.name)).filter(Boolean)
-    .sort((a, b) => b[1] - a[1] || (a[2] ? 1 : 0) - (b[2] ? 1 : 0)).map(m => m[0]).slice(0, 4);
+    .sort((a, b) => b[1] - a[1] || (a[2] ? 1 : 0) - (b[2] ? 1 : 0)).map(m => m[0]);
 }
 export const checkKey = async key => { if (!(await models(key, new AbortController().signal)).length) throw { code: 'model' }; };
 export async function readReceipt(prompt, files, signal) {
@@ -102,16 +102,28 @@ export async function readReceipt(prompt, files, signal) {
   const parts = [];
   for (const f of files) parts.push(await toPart(f));
   const body = { contents: [{ role: 'user', parts: [...parts, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } };
+  return (await ask(key, (await models(key, signal)).slice(0, 4), body, signal)).json;
+}
+// 使えるモデルが見つかるまで順に試し、答えの JSON を返す。
+async function ask(key, list, body, signal) {
   let last = { code: 'model' };
-  for (const m of await models(key, signal)) {
+  for (const m of list) {
     try {
-      const j = await api(m + ':generateContent', key, signal, body);
-      const text = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
-      try { return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { throw { code: 'json' }; }
+      const c = (await api(m + ':generateContent', key, signal, body)).candidates?.[0];
+      const text = (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+      try {
+        return { json: JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)), suggest: c.groundingMetadata?.searchEntryPoint?.renderedContent || '' };
+      } catch { throw { code: 'json' }; }
     } catch (e) {
       last = e;
       if (!['limit', 'model', 'server'].includes(e.code)) throw e;
     }
   }
   throw last;
+}
+// 略されて分からない商品名を Google 検索つきで調べる。
+// 検索は、無料プランでは新しいモデルで使えないことがあるため、2系のモデルから試す。
+export async function searchNames(prompt, signal) {
+  const key = await getKey(), all = await models(key, signal), old = all.filter(m => /gemini-2/.test(m));
+  return ask(key, [...old, ...all.filter(m => !old.includes(m))].slice(0, 3), { contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ googleSearch: {} }] }, signal);
 }
