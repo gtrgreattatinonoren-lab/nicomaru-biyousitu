@@ -51,17 +51,39 @@ export const saveReceipt = (id, head, jobs) => runTransaction(db, async t => {
   jobs.forEach((j, i) => {
     const d = old[i].exists() ? old[i].data() : null, now = Date.now();
     if (d) t.update(item(j.id), { ...added(d, j.qty), aliases: [...new Set([...(d.aliases || []), ...j.raws])].slice(-30), updatedAt: now });
-    else t.set(item(j.id), { name: j.name, cat: j.cat, unit: j.unit, qty: j.qty, min: 0, place: '', exp: '', aliases: j.raws.slice(0, 30), updatedAt: now });
+    else t.set(item(j.id), { name: j.name, cat: j.cat, unit: j.unit, qty: j.qty, min: 0, place: '', exp: '', aliases: j.raws.slice(0, 30), ask: !!j.ask, updatedAt: now });
   });
   t.set(rref, { ...head, at: Date.now(), undone: false, lines: jobs.map(j => ({ id: j.id, name: j.name, qty: j.qty })) });
 });
-export const undoReceipt = id => runTransaction(db, async t => {
+export const undoReceipt = (id, now) => runTransaction(db, async t => {
   const rref = doc(db, 'receipts', id), r = await t.get(rref);
   if (!r.exists() || r.data().undone) return 0;
-  const lines = r.data().lines, old = await Promise.all(lines.map(l => t.get(item(l.id))));
-  lines.forEach((l, i) => { if (old[i].exists()) t.update(item(l.id), { ...added(old[i].data(), -l.qty), updatedAt: Date.now() }); });
+  const lines = r.data().lines.map(l => ({ ...l, id: now(l.id) })), old = await Promise.all(lines.map(l => t.get(item(l.id))));
+  const sum = new Map(); // 統合で同じ品になった行は、まとめて引く
+  lines.forEach((l, i) => { if (old[i].exists()) sum.set(l.id, { d: old[i].data(), n: (sum.get(l.id)?.n || 0) + l.qty }); });
+  sum.forEach(({ d, n }, k) => t.update(item(k), { ...added(d, -n), updatedAt: Date.now() }));
   t.update(rref, { undone: true });
   return old.filter(s => !s.exists()).length;
+});
+
+// ---- 商品名の辞書(names.json は Claude Code が起動時に調べて更新する) ----
+export const getNames = async () => { const r = await fetch('names.json', { cache: 'no-cache' }); if (!r.ok) throw { code: 'network' }; return r.json(); };
+// 調べてほしい商品の表記だけを、ログインなしで読める場所に置く(個数・店名・日付は入れない)
+export const publishAsk = async names => {
+  const ref = doc(db, 'public', 'ask'), old = (await getDoc(ref)).data()?.names || [];
+  if (JSON.stringify(old) !== JSON.stringify(names)) await runTransaction(db, async t => { t.set(ref, { names }); });
+};
+// 名前が分かった品を直す。同じ名前の品があれば、数を足して1つにまとめる。
+export const settle = (id, name, cat, into) => runTransaction(db, async t => {
+  const s = await t.get(item(id)), to = into && await t.get(item(into));
+  if (!s.exists() || !s.data().ask) return false;
+  const d = s.data(), updatedAt = Date.now();
+  if (to?.exists()) {
+    const o = to.data(), exp = [o.exp, d.exp].filter(Boolean).sort()[0] || '';
+    t.update(item(into), { qty: round((Number(o.qty) || 0) + (Number(d.qty) || 0)), exp, aliases: [...new Set([...(o.aliases || []), ...(d.aliases || [])])].slice(-30), merged: [...(o.merged || []), ...(d.merged || []), id], updatedAt });
+    t.delete(item(id));
+  } else t.update(item(id), { ...(name && { name, cat }), ask: false, updatedAt });
+  return true;
 });
 
 const keyRef = () => doc(db, 'settings', 'gemini');
